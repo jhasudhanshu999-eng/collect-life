@@ -1,0 +1,4 @@
+# Normalize text files to LF in the repo to avoid CRLF/LF conflicts across laptops
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

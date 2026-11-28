@@ -1,0 +1,222 @@
+[
+  {
+    "id": "sample-01",
+    "name": "Sample All-India Post-Matric Merit Grant",
+    "provider": "Sample Central Education Foundation",
+    "states": ["ALL"],
+    "categories": ["ANY"],
+    "maxIncome": 600000,
+    "courses": ["UG", "PG", "Diploma"],
+    "minMarks": 60,
+    "gender": "ANY",
+    "deadline": "2026-12-06",
+    "documents": [
+      "Aadhaar Card",
+      "Family Income Certificate",
+      "Previous Academic Marksheet",
+      "College Bonafide Certificate",
+      "Student Bank Passbook"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-01",
+    "description": "Sample placeholder entry for an all-India merit-cum-means scholarship covering tuition and book allowance.",
+    "sample": true
+  },
+  {
+    "id": "sample-02",
+    "name": "Sample Women in STEM Technical Scholarship",
+    "provider": "Sample Technical Education Council",
+    "states": ["ALL"],
+    "categories": ["ANY"],
+    "maxIncome": 800000,
+    "courses": ["UG", "Diploma"],
+    "minMarks": 65,
+    "gender": "Female",
+    "deadline": "2026-12-10",
+    "documents": [
+      "Aadhaar Card",
+      "Family Income Certificate",
+      "Class 12 or Diploma Marksheet",
+      "Admission Fee Receipt",
+      "Student Bank Passbook"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-02",
+    "description": "Sample placeholder entry supporting female students enrolled in undergraduate engineering or technical diploma programs.",
+    "sample": true
+  },
+  {
+    "id": "sample-03",
+    "name": "Sample Maharashtra State Tuition Assistance",
+    "provider": "Sample Maharashtra Welfare Board",
+    "states": ["Maharashtra"],
+    "categories": ["OBC", "EWS", "SC", "ST"],
+    "maxIncome": 800000,
+    "courses": ["UG", "PG", "Diploma"],
+    "minMarks": 55,
+    "gender": "ANY",
+    "deadline": "2026-12-28",
+    "documents": [
+      "Aadhaar Card",
+      "Maharashtra Domicile Certificate",
+      "Caste or EWS Certificate",
+      "Family Income Certificate",
+      "Previous Year Marksheet",
+      "Fee Receipt"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-03",
+    "description": "Sample placeholder entry for state-level tuition fee reimbursement in Maharashtra.",
+    "sample": true
+  },
+  {
+    "id": "sample-04",
+    "name": "Sample General & EWS Academic Excellence Award",
+    "provider": "Sample Higher Education Trust",
+    "states": ["ALL"],
+    "categories": ["General", "EWS"],
+    "maxIncome": 500000,
+    "courses": ["UG", "PG"],
+    "minMarks": 80,
+    "gender": "ANY",
+    "deadline": "2027-01-15",
+    "documents": [
+      "Aadhaar Card",
+      "Family Income Certificate",
+      "Latest Marksheet (80%+ required)",
+      "Institution Verification Letter",
+      "Bank Passbook Copy"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-04",
+    "description": "Sample placeholder entry recognizing high academic scores for General and EWS university students.",
+    "sample": true
+  },
+  {
+    "id": "sample-05",
+    "name": "Sample SC/ST Higher Studies Support Scheme",
+    "provider": "Sample Social Empowerment Ministry",
+    "states": ["ALL"],
+    "categories": ["SC", "ST"],
+    "maxIncome": 450000,
+    "courses": ["School", "UG", "PG", "Diploma", "PhD"],
+    "minMarks": 50,
+    "gender": "ANY",
+    "deadline": "2027-01-31",
+    "documents": [
+      "Aadhaar Card",
+      "Caste Certificate",
+      "Family Income Certificate",
+      "Bonafide Certificate",
+      "Previous Marksheet",
+      "Bank Account Linked with Aadhaar"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-05",
+    "description": "Sample placeholder entry providing tuition and maintenance support across school and higher education levels.",
+    "sample": true
+  },
+  {
+    "id": "sample-06",
+    "name": "Sample North Zone Pre-Matric School Aid",
+    "provider": "Sample Regional School Mission",
+    "states": ["Delhi", "Uttar Pradesh", "Rajasthan", "Haryana"],
+    "categories": ["ANY"],
+    "maxIncome": 300000,
+    "courses": ["School"],
+    "minMarks": 55,
+    "gender": "ANY",
+    "deadline": "2027-02-10",
+    "documents": [
+      "Student Aadhaar Card",
+      "Parent Income Certificate",
+      "School Bonafide Letter",
+      "Previous Class Report Card",
+      "Passport Size Photograph"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-06",
+    "description": "Sample placeholder entry helping school students in northern states cover books and exam fees.",
+    "sample": true
+  },
+  {
+    "id": "sample-07",
+    "name": "Sample Southern Technical & Diploma Stipend",
+    "provider": "Sample Skill Development Board",
+    "states": ["Karnataka", "Tamil Nadu", "Kerala", "Telangana", "Andhra Pradesh"],
+    "categories": ["OBC", "SC", "ST", "EWS"],
+    "maxIncome": 400000,
+    "courses": ["Diploma", "UG"],
+    "minMarks": 60,
+    "gender": "ANY",
+    "deadline": "2027-02-20",
+    "documents": [
+      "Aadhaar Card",
+      "State Residence Proof",
+      "Category Certificate",
+      "Income Certificate",
+      "Semester Marksheet"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-07",
+    "description": "Sample placeholder entry offering monthly stipends for polytechnic diploma and undergraduate technical learners.",
+    "sample": true
+  },
+  {
+    "id": "sample-08",
+    "name": "Sample National PG & Doctoral Research Fellowship",
+    "provider": "Sample Research Grants Council",
+    "states": ["ALL"],
+    "categories": ["ANY"],
+    "maxIncome": 1200000,
+    "courses": ["PG", "PhD"],
+    "minMarks": 75,
+    "gender": "ANY",
+    "deadline": "2027-03-10",
+    "documents": [
+      "Aadhaar Card",
+      "UG/PG Degree Marksheet",
+      "Research Proposal or Admission Letter",
+      "Supervisor Endorsement",
+      "Bank Passbook"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-08",
+    "description": "Sample placeholder entry supporting postgraduate and doctoral research scholars.",
+    "sample": true
+  },
+  {
+    "id": "sample-09",
+    "name": "Sample First-Generation Learner Need Grant",
+    "provider": "Sample Youth Opportunity Alliance",
+    "states": ["ALL"],
+    "categories": ["ANY"],
+    "maxIncome": 250000,
+    "courses": ["School", "UG", "Diploma"],
+    "minMarks": 50,
+    "gender": "ANY",
+    "deadline": "2027-03-25",
+    "documents": [
+      "Aadhaar Card",
+      "Family Income Certificate",
+      "Previous Academic Marksheet",
+      "Institution Fee Receipt",
+      "Self-Declaration Form"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-09",
+    "description": "Sample placeholder entry targeted at low-income students pursuing school, diploma, or first-degree studies.",
+    "sample": true
+  },
+  {
+    "id": "sample-10",
+    "name": "Sample Early-Cycle Undergraduate Aid (Expired)",
+    "provider": "Sample Civic Education Trust",
+    "states": ["ALL"],
+    "categories": ["ANY"],
+    "maxIncome": 700000,
+    "courses": ["UG", "PG"],
+    "minMarks": 60,
+    "gender": "ANY",
+    "deadline": "2026-10-15",
+    "documents": [
+      "Aadhaar Card",
+      "Income Certificate",
+      "Marksheet"
+    ],
+    "applyUrl": "https://example.org/sample-scheme-10",
+    "description": "Sample placeholder entry with a past deadline, useful for verifying that expired scholarships are hidden.",
+    "sample": true
+  }
+]
