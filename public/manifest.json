@@ -1,0 +1,19 @@
+{
+  "name": "collect-life — Student Opportunities & Growth Hub",
+  "short_name": "collect-life",
+  "description": "Discover matched scholarships, student competitions, internships, and 100% free skill courses on $0 AWS Free Tier.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#111111",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

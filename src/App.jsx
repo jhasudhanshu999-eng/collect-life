@@ -1,178 +1,1259 @@
-import { useEffect, useState } from 'react';
-import ProfileForm from './components/ProfileForm.jsx';
-import { fetchScholarships } from './services/api.js';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AiChatPanel from './components/AiChatPanel.jsx';
+import AuthWindow from './components/AuthWindow.jsx';
+import ChallengesView from './components/ChallengesView.jsx';
+import CommandPaletteModal from './components/CommandPaletteModal.jsx';
+import CompanyPortal from './components/CompanyPortal.jsx';
+import CoursesView from './components/CoursesView.jsx';
+import DashboardView from './components/DashboardView.jsx';
+import DetailsDrawer from './components/DetailsDrawer.jsx';
+import DeveloperConsole from './components/DeveloperConsole.jsx';
 import {
-  getAlmostEligibleScholarships,
-  getDaysLeft,
-  isExpired,
-  matchScholarships,
-  sortByNearestDeadline,
-} from './logic/matcher.js';
+  IconArrowUpRight,
+  IconBookmark,
+  IconBot,
+  IconCheckSquare,
+  IconChevronLeft,
+  IconMoon,
+  IconSearch,
+  IconSparkles,
+  IconSun,
+} from './components/Icons.jsx';
+import OnboardingWindow from './components/OnboardingWindow.jsx';
+import ProfileView from './components/ProfileView.jsx';
+import ReadinessDrawer from './components/ReadinessDrawer.jsx';
+import SavesView from './components/SavesView.jsx';
+import ScholarshipsView from './components/ScholarshipsView.jsx';
+import SettingsModal from './components/SettingsModal.jsx';
+import TodosView from './components/TodosView.jsx';
+import WelcomeGateModal from './components/WelcomeGateModal.jsx';
+import { formatLastUpdated } from './logic/challengesFilter.js';
+import { getDaysLeft } from './logic/matcher.js';
+import {
+  deleteCompanyListing,
+  fetchChallenges,
+  fetchCompanyListings,
+  fetchCourses,
+  fetchScholarships,
+  fetchUserProfile,
+  persistUserRecord,
+  publishCompanyListing,
+} from './services/api.js';
+import { restoreActiveSession, signOutSession } from './services/awsAuth.js';
+import {
+  getActiveProviderSummary,
+  loadLlmConfig,
+  routeChatCompletion,
+} from './services/llmRouter.js';
+import {
+  buildAdvisorMessages,
+  buildAuditMessages,
+  parseAdvisorLlmResponse,
+  runChatAdvisor,
+  runInstantAccountAudit,
+} from './utils/chatTracker.js';
+import { rankRecommendations } from './utils/recommender.js';
+import { getSavedTheme, saveThemePreference } from './utils/storage.js';
+import { markWelcomeAccepted, shouldShowWelcomeGate } from './utils/welcomeGate.js';
+
+const TOP_NAV_LINKS = [
+  { id: 'scholarships', label: 'Scholarships' },
+  { id: 'challenges', label: 'Challenges' },
+  { id: 'vacancies', label: 'Vacancies' },
+  { id: 'courses', label: 'Free Courses' },
+];
+
+const PAGE_TITLES = {
+  dashboard: 'Dashboard',
+  scholarships: 'Scholarships for Students in Need',
+  vacancies: 'Job Vacancies & Internships',
+  challenges: 'Challenges & Competitions',
+  courses: 'Free Skill Courses',
+  saves: 'My Saves & Application Pipeline',
+  todos: 'To-Do List & Reminders',
+  profile: 'Account & Profile',
+};
 
 export default function App() {
-  // All data stays in React state (no localStorage)
+  const [theme, setTheme] = useState(getSavedTheme);
+  const [welcomeOpen, setWelcomeOpen] = useState(() => shouldShowWelcomeGate());
+  const [session, setSession] = useState(() => restoreActiveSession()?.session || null);
+  const [user, setUser] = useState(() => restoreActiveSession()?.user || null);
+
+  const [activeNav, setActiveNav] = useState('dashboard');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [cmdOpen, setCmdOpen] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [readinessOpen, setReadinessOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [selectedItemId, setSelectedItemId] = useState(null);
+  const [toastMessage, setToastMessage] = useState('');
+
+  const [llmConfig, setLlmConfig] = useState(() => loadLlmConfig());
+  const [previewStudentMode, setPreviewStudentMode] = useState(false);
+  const [companyListings, setCompanyListings] = useState([]);
+  const [isGeneratingChat, setIsGeneratingChat] = useState(false);
+  const [isAuditing, setIsAuditing] = useState(false);
+
   const [scholarships, setScholarships] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [challengesFeed, setChallengesFeed] = useState({ lastUpdated: '', categories: [], events: [] });
+  const [coursesFeed, setCoursesFeed] = useState({ lastUpdated: '', courses: [] });
+  const [isFallbackChallenges, setIsFallbackChallenges] = useState(false);
+  const [fallbackNote, setFallbackNote] = useState('');
+  const [isFeedLoading, setIsFeedLoading] = useState(true);
+  const [feedError, setFeedError] = useState(false);
 
-  const [profile, setProfile] = useState(null);
-  const [matchedResults, setMatchedResults] = useState([]);
-  const [almostResults, setAlmostResults] = useState([]);
-  const [hiddenExpiredCount, setHiddenExpiredCount] = useState(0);
+  const reduceMotion = Boolean(user?.settings?.reduceMotion);
 
-  async function loadData() {
-    setIsLoading(true);
-    setLoadError('');
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme);
+    saveThemePreference(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute(
+      'data-reduce-motion',
+      reduceMotion ? 'true' : 'false'
+    );
+  }, [reduceMotion]);
+
+  // Global Cmd/Ctrl+K (Quick Search) and Cmd/Ctrl+J (AI Study & Opportunity Guide) shortcuts
+  useEffect(() => {
+    function onKeyDown(e) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdOpen((prev) => !prev);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setChatOpen((prev) => !prev);
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const showToast = useCallback((msg) => {
+    setToastMessage(msg);
+  }, []);
+
+  useEffect(() => {
+    if (!toastMessage) return undefined;
+    const timer = setTimeout(() => setToastMessage(''), 3400);
+    return () => clearTimeout(timer);
+  }, [toastMessage]);
+
+  const loadAllFeeds = useCallback(async (forceRefresh = false) => {
+    setIsFeedLoading(true);
+    setFeedError(false);
     try {
-      const data = await fetchScholarships();
-      setScholarships(Array.isArray(data) ? data : []);
-    } catch (error) {
-      setLoadError(error?.message || 'Unable to load scholarships right now.');
+      const [scholList, chalResult, coursesRes, cmpList] = await Promise.all([
+        fetchScholarships({ forceRefresh }),
+        fetchChallenges({ forceRefresh }),
+        fetchCourses({ forceRefresh }),
+        fetchCompanyListings(),
+      ]);
+      setScholarships(Array.isArray(scholList) ? scholList : []);
+      setChallengesFeed(chalResult.data);
+      setCoursesFeed(coursesRes);
+      setCompanyListings(Array.isArray(cmpList) ? cmpList : []);
+      setIsFallbackChallenges(chalResult.isFallback);
+      setFallbackNote(chalResult.errorMessage);
+    } catch {
+      setFeedError(true);
     } finally {
-      setIsLoading(false);
+      setIsFeedLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session && (user?.onboardingComplete || user?.role === 'company' || user?.role === 'developer')) {
+      const autoRefresh = user?.settings?.autoRefreshFeed ?? true;
+      loadAllFeeds(autoRefresh);
+    }
+  }, [session?.userId, user?.onboardingComplete, user?.role, loadAllFeeds]);
+
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    fetchUserProfile(session).then((res) => {
+      if (active && res.user) {
+        setUser(res.user);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [session]);
+
+  const mergedScholarships = useMemo(() => {
+    const companySchols = companyListings.filter((item) => item.kind === 'scholarship');
+    return [...companySchols, ...scholarships];
+  }, [companyListings, scholarships]);
+
+  const mergedChallenges = useMemo(() => {
+    const companyEvents = companyListings.filter((item) => item.kind !== 'scholarship');
+    return [...companyEvents, ...(challengesFeed.events || [])];
+  }, [companyListings, challengesFeed.events]);
+
+  const ranked = useMemo(() => {
+    return rankRecommendations({
+      scholarships: mergedScholarships,
+      challenges: mergedChallenges,
+      courses: coursesFeed.courses || [],
+      userContext: {
+        profile: user?.profile,
+        interaction: user?.interaction,
+        chatState: user?.chatState,
+      },
+    });
+  }, [mergedScholarships, mergedChallenges, coursesFeed.courses, user]);
+
+  // Strict 1:1 reconciled urgent alerts (no hidden items, deduplicated across To-Dos & Opportunities)
+  const urgentAlerts = useMemo(() => {
+    const alerts = [];
+    const seenIds = new Set();
+    const seenTitleDates = new Set();
+
+    for (const todo of user?.todos || []) {
+      if (todo.completed || !todo.dueDate) continue;
+      const daysLeft = getDaysLeft(todo.dueDate);
+      if (daysLeft !== null && daysLeft >= 0 && daysLeft <= 3) {
+        const key = `${todo.title.toLowerCase()}|${todo.dueDate}`;
+        if (!seenTitleDates.has(key)) {
+          seenTitleDates.add(key);
+          alerts.push({
+            id: todo.id,
+            title: todo.title,
+            dueDate: todo.dueDate,
+            daysLeft,
+            source: 'todo',
+          });
+        }
+        if (todo.linkedItemId) seenIds.add(todo.linkedItemId);
+      }
+    }
+
+    const savedSet = new Set([
+      ...(user?.interaction?.savedIds || []),
+      ...(user?.interaction?.favoriteIds || []),
+    ]);
+
+    for (const item of [...ranked.scholarships, ...ranked.challenges]) {
+      if (seenIds.has(item.id)) continue;
+      if (item.daysLeft !== null && item.daysLeft >= 0 && item.daysLeft <= 3 && item.deadline) {
+        if (savedSet.has(item.id) || item.matchScore >= 75) {
+          const title = item.name || item.title;
+          const key = `${title.toLowerCase()}|${item.deadline}`;
+          if (seenTitleDates.has(key)) continue;
+          seenTitleDates.add(key);
+          seenIds.add(item.id);
+          alerts.push({
+            id: item.id,
+            title,
+            dueDate: item.deadline,
+            daysLeft: item.daysLeft,
+            source: item.itemType,
+          });
+        }
+      }
+    }
+
+    return alerts.sort((a, b) => a.daysLeft - b.daysLeft);
+  }, [user, ranked]);
+
+  const selectedItem = useMemo(() => {
+    if (!selectedItemId) return null;
+    return (
+      ranked.scholarships.find((s) => s.id === selectedItemId) ||
+      ranked.challenges.find((c) => c.id === selectedItemId) ||
+      ranked.courses.find((c) => c.id === selectedItemId) ||
+      null
+    );
+  }, [selectedItemId, ranked]);
+
+  function handleDismissWelcome() {
+    markWelcomeAccepted();
+    setWelcomeOpen(false);
+  }
+
+  function toggleTheme() {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }
+
+  async function saveUpdatedUser(nextRecord) {
+    setUser(nextRecord);
+    await persistUserRecord(nextRecord, session);
+  }
+
+  function handleAuthenticated({ session: nextSession, user: nextUser }) {
+    setPreviewStudentMode(false);
+    setSession(nextSession);
+    setUser(nextUser);
+    setActiveNav('dashboard');
+  }
+
+  async function handlePublishCompanyListing(rawListing) {
+    const res = await publishCompanyListing(rawListing, session);
+    setCompanyListings(res.allListings);
+    showToast(`Published "${res.listing.title}" to student feed`);
+    return res;
+  }
+
+  async function handleDeleteCompanyListing(id) {
+    const res = await deleteCompanyListing(id, session);
+    setCompanyListings(res.allListings);
+    showToast('Removed company listing');
+  }
+
+  async function handleSaveAchievement(item) {
+    if (!user) return;
+    const prevList = Array.isArray(user.achievements) ? user.achievements : [];
+    const exists = prevList.some((a) => a.id === item.id);
+    const nextList = exists
+      ? prevList.map((a) => (a.id === item.id ? item : a))
+      : [item, ...prevList];
+    await saveUpdatedUser({ ...user, achievements: nextList });
+    showToast(exists ? 'Achievement updated' : 'Achievement added to profile & resume');
+  }
+
+  async function handleDeleteAchievement(id) {
+    if (!user) return;
+    const nextList = (user.achievements || []).filter((a) => a.id !== id);
+    await saveUpdatedUser({ ...user, achievements: nextList });
+    showToast('Achievement removed');
+  }
+
+  async function handleCompleteOnboarding(completedProfile) {
+    const nextUser = {
+      ...user,
+      handle: completedProfile.handle || user.handle,
+      onboardingComplete: true,
+      profile: completedProfile,
+    };
+    await saveUpdatedUser(nextUser);
+    setActiveNav('dashboard');
+    showToast('Credentials saved — opportunity hub ready!');
+  }
+
+  async function handleUpdateCredentials(updatedProfile) {
+    const nextUser = {
+      ...user,
+      handle: updatedProfile.handle || user.handle,
+      onboardingComplete: true,
+      profile: updatedProfile,
+    };
+    await saveUpdatedUser(nextUser);
+    showToast('Profile & credentials updated');
+  }
+
+  async function handleToggleDocumentReady(docName) {
+    if (!user) return;
+    const currentDocs = user.profile?.documentReadiness || {};
+    const nextDocs = {
+      ...currentDocs,
+      [docName]: !currentDocs[docName],
+    };
+    await saveUpdatedUser({
+      ...user,
+      profile: {
+        ...user.profile,
+        documentReadiness: nextDocs,
+      },
+    });
+    showToast(nextDocs[docName] ? `${docName} marked Ready` : `${docName} marked Missing`);
+  }
+
+  function getItemToastNoun(item) {
+    if (!item) return 'Item';
+    if (item.itemType === 'scholarship') return 'Scholarship';
+    if (item.itemType === 'course') return 'Course';
+    if (item.kind === 'vacancy') return 'Vacancy';
+    return 'Event';
+  }
+
+  async function handleToggleSave(itemId, itemObj = null) {
+    if (!user) return;
+    const saved = user.interaction?.savedIds || [];
+    const exists = saved.includes(itemId);
+    const nextSaved = exists ? saved.filter((id) => id !== itemId) : [itemId, ...saved];
+
+    const statuses = { ...(user.interaction?.applicationStatuses || {}) };
+    if (!exists && !statuses[itemId]) {
+      statuses[itemId] = 'saved';
+    }
+
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        savedIds: nextSaved,
+        applicationStatuses: statuses,
+      },
+    });
+    const noun = getItemToastNoun(itemObj);
+    showToast(exists ? `${noun} removed from Bookmarks` : `${noun} bookmarked to My Saves`);
+  }
+
+  async function handleToggleFavorite(itemObj) {
+    if (!user || !itemObj?.id) return;
+    const favs = user.interaction?.favoriteIds || [];
+    const exists = favs.includes(itemObj.id);
+    const nextFavs = exists ? favs.filter((id) => id !== itemObj.id) : [itemObj.id, ...favs];
+
+    const statuses = { ...(user.interaction?.applicationStatuses || {}) };
+    if (!exists && !statuses[itemObj.id]) {
+      statuses[itemObj.id] = 'saved';
+    }
+
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        favoriteIds: nextFavs,
+        applicationStatuses: statuses,
+      },
+    });
+    const noun = getItemToastNoun(itemObj);
+    showToast(exists ? `${noun} removed from Favorites` : `${noun} added to Favorites`);
+  }
+
+  async function handleSetPipelineStatus(itemId, stage) {
+    if (!user) return;
+    const nextStatuses = { ...(user.interaction?.applicationStatuses || {}) };
+    const saved = user.interaction?.savedIds || [];
+    let nextSaved = saved;
+
+    if (!stage) {
+      delete nextStatuses[itemId];
+    } else {
+      nextStatuses[itemId] = stage;
+      if (!saved.includes(itemId)) {
+        nextSaved = [itemId, ...saved];
+      }
+    }
+
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        savedIds: nextSaved,
+        applicationStatuses: nextStatuses,
+      },
+    });
+    if (stage) {
+      const labelMap = {
+        saved: 'Saved',
+        in_progress: 'In Progress',
+        applied: 'Applied',
+        result: 'Result',
+      };
+      showToast(`Pipeline moved to ${labelMap[stage] || stage}`);
     }
   }
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  function handleProfileSubmit(submittedProfile) {
-    setProfile(submittedProfile);
-
-    const allMatches = matchScholarships(submittedProfile, scholarships);
-    const activeMatches = sortByNearestDeadline(
-      allMatches.filter((item) => !isExpired(item.deadline))
-    );
-    const expiredMatchesCount = allMatches.length - activeMatches.length;
-
-    const allAlmost = getAlmostEligibleScholarships(submittedProfile, scholarships);
-    const activeAlmost = sortByNearestDeadline(
-      allAlmost.filter((item) => !isExpired(item.deadline))
-    );
-
-    setMatchedResults(activeMatches);
-    setAlmostResults(activeAlmost);
-    setHiddenExpiredCount(expiredMatchesCount);
+  async function handleDismissItem(itemId) {
+    if (!user) return;
+    const dismissed = user.interaction?.dismissedIds || [];
+    const exists = dismissed.includes(itemId);
+    const nextDismissed = exists
+      ? dismissed.filter((id) => id !== itemId)
+      : [...dismissed, itemId];
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        dismissedIds: nextDismissed,
+      },
+    });
+    showToast(exists ? 'Opportunity restored' : 'Hidden from top recommendations');
   }
 
-  function handleReset() {
-    setProfile(null);
-    setMatchedResults([]);
-    setAlmostResults([]);
-    setHiddenExpiredCount(0);
+  async function handleOpenDetails(item) {
+    setSelectedItemId(item.id);
+    if (!user || !item?.categoryId) return;
+    const recent = user.interaction?.recentCategories || [];
+    const nextRecent = [
+      item.categoryId,
+      ...recent.filter((cat) => cat !== item.categoryId),
+    ].slice(0, 4);
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        recentCategories: nextRecent,
+      },
+    });
+  }
+
+  async function handleToggleChecklistDoc(scholarshipId, docName) {
+    if (!user) return;
+    const progress = user.interaction?.checklistProgress || {};
+    const currentForItem = progress[scholarshipId] || {};
+    const nextProgress = {
+      ...progress,
+      [scholarshipId]: {
+        ...currentForItem,
+        [docName]: !currentForItem[docName],
+      },
+    };
+    await saveUpdatedUser({
+      ...user,
+      interaction: {
+        ...user.interaction,
+        checklistProgress: nextProgress,
+      },
+    });
+  }
+
+  async function handleAddTodo({ title, dueDate, priority = 'medium', category = 'Application', linkedItemId = '', url = '' }) {
+    if (!user) return;
+    const newTodo = {
+      id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title,
+      dueDate: dueDate || '',
+      priority,
+      category,
+      completed: false,
+      linkedItemId,
+      url,
+      createdAt: new Date().toISOString(),
+    };
+    await saveUpdatedUser({
+      ...user,
+      todos: [newTodo, ...(user.todos || [])],
+    });
+    showToast('Added to To-Do & Reminders');
+  }
+
+  async function handleAddTodoFromItem(item) {
+    if (!item) return;
+    const title = item.name || item.title;
+    const validDate = /^\d{4}-\d{2}-\d{2}$/.test(String(item.deadline || '').trim())
+      ? item.deadline.trim()
+      : '';
+    const category =
+      item.itemType === 'scholarship'
+        ? 'Scholarships'
+        : item.itemType === 'course'
+          ? 'Course'
+          : 'Application';
+    await handleAddTodo({
+      title: `Apply / Complete: ${title}`,
+      dueDate: validDate,
+      priority: item.daysLeft !== null && item.daysLeft <= 5 ? 'high' : 'medium',
+      category,
+      linkedItemId: item.id,
+      url: item.applyUrl || '',
+    });
+  }
+
+  async function handleToggleTodo(todoId) {
+    if (!user) return;
+    const nextTodos = (user.todos || []).map((t) =>
+      t.id === todoId ? { ...t, completed: !t.completed } : t
+    );
+    await saveUpdatedUser({ ...user, todos: nextTodos });
+  }
+
+  async function handleDeleteTodo(todoId) {
+    if (!user) return;
+    const nextTodos = (user.todos || []).filter((t) => t.id !== todoId);
+    await saveUpdatedUser({ ...user, todos: nextTodos });
+    showToast('Task removed');
+  }
+
+  async function handleRunAccountAudit() {
+    if (!user) return;
+    setIsAuditing(true);
+    const baseAudit = runInstantAccountAudit({
+      profile: user.profile,
+      documents: user.profile?.documentReadiness,
+      rankedFeeds: ranked,
+    });
+
+    const auditPoints = (baseAudit.recommendations || []).map((rec, idx) => ({
+      id: rec.id || `pt-${idx}`,
+      label: idx === 0 ? 'Top Scholarship' : idx === 1 ? 'Priority Event' : 'Skill Boost',
+      text: `${rec.title} (${rec.subtitle || 'Matched'})`,
+      itemId: rec.id,
+    }));
+
+    let audit = {
+      updatedAt: new Date().toISOString(),
+      engine: 'Instant Next Steps · $0 Local Engine',
+      summaryText: baseAudit.replyText,
+      points: auditPoints,
+    };
+
+    const providerSummary = getActiveProviderSummary(llmConfig);
+    if (providerSummary.mode === 'custom') {
+      try {
+        const messages = buildAuditMessages({
+          profile: user.profile,
+          documents: user.profile?.documentReadiness,
+          chatState: user.chatState,
+          rankedFeeds: ranked,
+        });
+        const routed = await routeChatCompletion({
+          messages,
+          maxTokens: 220,
+          configOverride: llmConfig,
+        });
+        if (!routed.usedFallback && routed.text) {
+          audit = {
+            ...audit,
+            engine: `Next Steps · ${routed.providerName}`,
+            summaryText: routed.text,
+          };
+        }
+      } catch {
+        // Fallback to instant audit cleanly
+      }
+    }
+
+    await saveUpdatedUser({
+      ...user,
+      aiAudit: audit,
+    });
+    setIsAuditing(false);
+    showToast('Next Steps updated');
+  }
+
+  async function handleSendChatMessage(messageText) {
+    if (!user) return;
+
+    const userMsg = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: messageText,
+      timestamp: new Date().toISOString(),
+    };
+
+    const withUserMessages = [...(user.chatMessages || []), userMsg].slice(-30);
+    setUser((prev) => ({ ...prev, chatMessages: withUserMessages }));
+
+    const currentConfig = loadLlmConfig();
+    setLlmConfig(currentConfig);
+    const providerSummary = getActiveProviderSummary(currentConfig);
+
+    let assistantReplyText = '';
+    let nextChatSignals = null;
+    let engineLabel = 'Fast Local Rule Engine';
+
+    if (providerSummary.mode === 'custom') {
+      setIsGeneratingChat(true);
+      try {
+        const messages = buildAdvisorMessages({
+          userMessage: messageText,
+          history: withUserMessages,
+          profile: user.profile,
+          chatState: user.chatState,
+          rankedFeeds: ranked,
+        });
+        const routed = await routeChatCompletion({
+          messages,
+          maxTokens: 260,
+          configOverride: currentConfig,
+        });
+
+        if (!routed.usedFallback && routed.text) {
+          const parsed = parseAdvisorLlmResponse({
+            rawText: routed.text,
+            userMessage: messageText,
+            currentChatState: user.chatState,
+            rankedFeeds: ranked,
+          });
+          assistantReplyText = parsed.replyText;
+          nextChatSignals = parsed.nextChatState;
+          engineLabel = `${routed.providerName} (${routed.model})`;
+        } else if (routed.errors?.length > 0) {
+          engineLabel = 'Local Rule Engine (Fallback)';
+        }
+      } catch {
+        engineLabel = 'Local Rule Engine (Fallback)';
+      } finally {
+        setIsGeneratingChat(false);
+      }
+    }
+
+    const preliminary = runChatAdvisor({
+      message: messageText,
+      currentChatState: nextChatSignals || user.chatState,
+      rankedFeeds: ranked,
+      profile: user.profile,
+    });
+
+    const finalSignals = nextChatSignals || preliminary.nextChatState;
+
+    const rerankedAfterChat = rankRecommendations({
+      scholarships: mergedScholarships,
+      challenges: mergedChallenges,
+      courses: coursesFeed.courses || [],
+      userContext: {
+        profile: user.profile,
+        interaction: user.interaction,
+        chatState: finalSignals,
+      },
+    });
+
+    const finalized = runChatAdvisor({
+      message: messageText,
+      currentChatState: finalSignals,
+      rankedFeeds: rerankedAfterChat,
+      profile: user.profile,
+    });
+
+    const assistantMsg = {
+      id: `a-${Date.now() + 1}`,
+      role: 'assistant',
+      engineLabel,
+      text: assistantReplyText || finalized.replyText,
+      timestamp: new Date().toISOString(),
+      recommendations: finalized.recommendations,
+    };
+
+    const nextUser = {
+      ...user,
+      chatState: {
+        ...finalized.nextChatState,
+        lastChatUpdatedAt: new Date().toISOString(),
+      },
+      chatMessages: [...withUserMessages, assistantMsg].slice(-30),
+    };
+
+    await saveUpdatedUser(nextUser);
+    showToast('Updated from your preferences');
+  }
+
+  async function handleRemoveChatSignal(fieldKey, value) {
+    if (!user) return;
+    const currentList = user.chatState?.[fieldKey] || [];
+    const nextUser = {
+      ...user,
+      chatState: {
+        ...user.chatState,
+        [fieldKey]: currentList.filter((item) => item !== value),
+      },
+    };
+    await saveUpdatedUser(nextUser);
+    showToast('Updated your interests & goals');
+  }
+
+  async function handleResetChatMemory() {
+    if (!user) return;
+    await saveUpdatedUser({
+      ...user,
+      chatState: {
+        trackedInterests: [],
+        currentNeeds: [],
+        skillGaps: [],
+        preferredKind: '',
+        preferredField: '',
+        urgencyFocus: false,
+        lastChatUpdatedAt: '',
+      },
+      chatMessages: [
+        {
+          id: `reset-${Date.now()}`,
+          role: 'assistant',
+          text: 'Preferences cleared. Tell me what scholarships, events, jobs, or free courses to prioritize next!',
+          timestamp: new Date().toISOString(),
+          recommendations: [],
+        },
+      ],
+    });
+    showToast('Preferences cleared');
+  }
+
+  async function handleUpdateSettings(partialSettings) {
+    if (!user) return;
+    await saveUpdatedUser({
+      ...user,
+      settings: {
+        ...(user.settings || {}),
+        ...partialSettings,
+      },
+    });
+  }
+
+  function handleExportData() {
+    if (!user) return;
+    const exportPayload = {
+      exportedAt: new Date().toISOString(),
+      handle: user.handle,
+      email: user.email,
+      profile: user.profile,
+      interaction: user.interaction,
+      todos: user.todos,
+      chatState: user.chatState,
+      aiAudit: user.aiAudit,
+      settings: user.settings,
+    };
+    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'collect-life-my-data.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    showToast('Exported collect-life-my-data.json');
+  }
+
+  function handleSignOut() {
+    signOutSession();
+    setSession(null);
+    setUser(null);
+    setSelectedItemId(null);
+    setReadinessOpen(false);
+    setChatOpen(false);
+    setSettingsOpen(false);
+  }
+
+  // Window 1: Sign In / Sign Up
+  if (!session || !user) {
+    return (
+      <>
+        <AuthWindow
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onAuthenticated={handleAuthenticated}
+        />
+        <WelcomeGateModal isOpen={welcomeOpen} onEnter={handleDismissWelcome} />
+      </>
+    );
+  }
+
+  // Developer API Console Role Gate
+  if (user.role === 'developer' && !previewStudentMode) {
+    return (
+      <DeveloperConsole
+        user={user}
+        session={session}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onSignOut={handleSignOut}
+        onOpenStudentDemo={() => setPreviewStudentMode(true)}
+        onConfigUpdated={setLlmConfig}
+      />
+    );
+  }
+
+  // Company / Organization Recruiter Portal Gate
+  if (user.role === 'company' && !previewStudentMode) {
+    return (
+      <CompanyPortal
+        user={user}
+        listings={companyListings}
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onPublishListing={handlePublishCompanyListing}
+        onDeleteListing={handleDeleteCompanyListing}
+        onOpenStudentFeedPreview={() => setPreviewStudentMode(true)}
+        onSignOut={handleSignOut}
+      />
+    );
+  }
+
+  // Window 2: Mandatory Credential & Onboarding Window (NOT in sidebar navigation)
+  if (!user.onboardingComplete) {
+    return (
+      <>
+        <OnboardingWindow
+          user={user}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onCompleteOnboarding={handleCompleteOnboarding}
+          onSignOut={handleSignOut}
+        />
+        <WelcomeGateModal isOpen={welcomeOpen} onEnter={handleDismissWelcome} />
+      </>
+    );
+  }
+
+  const activeProviderSummary = getActiveProviderSummary(llmConfig);
+
+  const pendingTodosCount = (user.todos || []).filter((t) => !t.completed).length;
+  const savedTotalCount = new Set([
+    ...(user.interaction?.savedIds || []),
+    ...(user?.interaction?.favoriteIds || []),
+  ]).size;
+
+  function handleBrandClick() {
+    setActiveNav('dashboard');
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' });
+    }
   }
 
   return (
-    <div className="app-shell">
-      <div className="tricolor-strip" aria-hidden="true" />
-
-      <header className="app-header">
-        <div className="container header-inner">
-          <div>
-            <span className="badge-pill">Techfest IIT Bombay &times; AWS Campus to Cloud</span>
-            <h1>Scholarship Finder</h1>
-            <p className="tagline">
-              Enter your profile once. Discover Indian scholarships you actually qualify for.
-            </p>
-          </div>
+    <div className="mindly-viewport">
+      {previewStudentMode && (user.role === 'developer' || user.role === 'company') && (
+        <div className="preview-role-bar">
+          <span>
+            Previewing live Student Experience as <strong>{user.role === 'developer' ? 'Developer' : 'Company'}</strong>
+          </span>
+          <button
+            type="button"
+            className="btn btn-secondary btn-pill btn-sm"
+            onClick={() => setPreviewStudentMode(false)}
+          >
+            &larr; Return to {user.role === 'developer' ? 'Developer Console' : 'Company Portal'}
+          </button>
         </div>
-      </header>
+      )}
+      <div className="mindly-shell">
+        {/* Minimal 3-Part Mindly Top Navigation Bar */}
+        <header className="mindly-navbar">
+          <button
+            type="button"
+            className="mindly-brand-btn"
+            onClick={handleBrandClick}
+            aria-label="collect-life home"
+          >
+            collect-life<span className="brand-degree">&deg;</span>
+          </button>
 
-      <main className="container main-content">
-        <div className="sample-notice" role="note">
-          <strong>Demo Data Notice:</strong> Currently showing 10 sample placeholder schemes (
-          <code>sample: true</code>) for testing. Replace <code>src/data/scholarships.json</code>{' '}
-          with verified schemes from official portals before launch.
-        </div>
+          <nav className="mindly-nav-links" aria-label="Primary navigation">
+            {TOP_NAV_LINKS.map((link) => {
+              const isActive = activeNav === link.id;
+              return (
+                <button
+                  key={link.id}
+                  type="button"
+                  className={isActive ? 'mindly-nav-link mindly-nav-link-active' : 'mindly-nav-link'}
+                  aria-current={isActive ? 'page' : undefined}
+                  onClick={() => setActiveNav(link.id)}
+                >
+                  {link.label}
+                </button>
+              );
+            })}
+          </nav>
 
-        {loadError && (
-          <div className="error-banner" role="alert">
-            <span>{loadError}</span>
-            <button type="button" className="btn btn-secondary" onClick={loadData}>
-              Retry
-            </button>
-          </div>
-        )}
+          <button
+            type="button"
+            className={
+              activeNav === 'profile'
+                ? 'mindly-nav-cta mindly-nav-cta-active'
+                : 'mindly-nav-cta'
+            }
+            onClick={() => setActiveNav('profile')}
+          >
+            <span>Profile &amp; Saves</span>
+            <IconArrowUpRight size={14} />
+          </button>
+        </header>
 
-        <ProfileForm
-          initialProfile={profile}
-          isLoading={isLoading}
-          onSubmit={handleProfileSubmit}
-          onReset={handleReset}
-        />
-
-        {/* Step 1 verification preview (Step 2 will replace this with ScholarshipList & Cards) */}
-        {profile && (
-          <section className="card preview-card" aria-live="polite">
-            <div className="section-header">
-              <h2>
-                {profile.name ? `Matches for ${profile.name}` : 'Your Step 1 Match Preview'}
-              </h2>
-              <p className="muted-text">
-                Found <strong>{matchedResults.length}</strong> eligible scholarship
-                {matchedResults.length === 1 ? '' : 's'} and{' '}
-                <strong>{almostResults.length}</strong> almost-eligible option
-                {almostResults.length === 1 ? '' : 's'}
-                {hiddenExpiredCount > 0
-                  ? ` (${hiddenExpiredCount} expired scheme hidden)`
-                  : ''}
-                .
-              </p>
+        {/* Sub-view Utility Bar (Only shown on non-Dashboard views so Dashboard Hero stays 100% pure) */}
+        {activeNav !== 'dashboard' && (
+          <div className="subview-utility-bar">
+            <div className="subview-left">
+              <button
+                type="button"
+                className="btn btn-secondary btn-pill btn-sm"
+                onClick={handleBrandClick}
+              >
+                <IconChevronLeft size={14} />
+                Dashboard
+              </button>
+              <h1 className="subview-title editorial-serif-sub">{PAGE_TITLES[activeNav]}</h1>
             </div>
 
-            {matchedResults.length === 0 ? (
-              <p className="empty-preview">
-                No active sample scholarships matched all 6 rules for this profile. Try adjusting
-                income, marks, or state, or check the almost-eligible section below.
-              </p>
-            ) : (
-              <ul className="preview-list">
-                {matchedResults.map((item) => {
-                  const daysLeft = getDaysLeft(item.deadline);
-                  return (
-                    <li key={item.id} className="preview-item">
-                      <div className="preview-item-top">
-                        <strong>{item.name}</strong>
-                        <span
-                          className={
-                            daysLeft !== null && daysLeft < 15
-                              ? 'days-badge days-urgent'
-                              : 'days-badge'
-                          }
-                        >
-                          {daysLeft === 0 ? 'Closes today' : `${daysLeft} days left`} (
-                          {item.deadline})
-                        </span>
-                      </div>
-                      <p className="muted-text">{item.provider}</p>
-                      <ul className="reason-list">
-                        {item.reasons.map((reason, idx) => (
-                          <li key={idx}>{reason}</li>
-                        ))}
-                      </ul>
-                    </li>
-                  );
-                })}
-              </ul>
+            <div className="subview-search-wrap">
+              <IconSearch size={15} />
+              <label htmlFor="global-search" className="sr-only">
+                Search scholarships, challenges, job vacancies, and free courses
+              </label>
+              <input
+                id="global-search"
+                type="search"
+                placeholder="Filter feed or press ⌘K to jump..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+              />
+              <button
+                type="button"
+                className="cmd-k-trigger"
+                onClick={() => setCmdOpen(true)}
+                aria-label="Open quick command search"
+                title="Open Quick Command Search (Cmd/Ctrl+K)"
+              >
+                <kbd className="kbd-hint mono-num">&#8984;K</kbd>
+              </button>
+            </div>
+
+            <div className="subview-actions">
+              <button
+                type="button"
+                className={activeNav === 'saves' ? 'filter-pill filter-pill-active' : 'filter-pill'}
+                onClick={() => setActiveNav('saves')}
+              >
+                <IconBookmark size={13} />
+                <span>My Saves</span>
+                <span className="filter-pill-count mono-num">{savedTotalCount}</span>
+              </button>
+
+              <button
+                type="button"
+                className={activeNav === 'todos' ? 'filter-pill filter-pill-active' : 'filter-pill'}
+                onClick={() => setActiveNav('todos')}
+              >
+                <IconCheckSquare size={13} />
+                <span>To-Do</span>
+                <span className="filter-pill-count mono-num">{pendingTodosCount}</span>
+              </button>
+
+              <button
+                type="button"
+                className="pulse-updated-badge"
+                title="Click to refresh live JSON feeds"
+                onClick={() => loadAllFeeds(true)}
+              >
+                <span className="live-pulse-dot" aria-hidden="true" />
+                <span className="pulse-text mono-num">
+                  {formatLastUpdated(challengesFeed.lastUpdated)}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="icon-btn"
+                onClick={toggleTheme}
+                aria-label="Toggle Dark or Light mode"
+              >
+                {theme === 'dark' ? <IconSun /> : <IconMoon />}
+              </button>
+
+              <button
+                type="button"
+                className={chatOpen ? 'ai-toggle-btn ai-toggle-btn-active' : 'ai-toggle-btn'}
+                onClick={() => setChatOpen((prev) => !prev)}
+                aria-expanded={chatOpen}
+              >
+                <IconBot size={15} />
+                <span>Study Guide</span>
+                <kbd className="kbd-hint mono-num">&#8984;J</kbd>
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="workspace-split">
+          <main className={activeNav === 'dashboard' ? 'main-workspace main-workspace-hero' : 'main-workspace'}>
+            {activeNav === 'dashboard' && (
+              <DashboardView
+                user={user}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                ranked={ranked}
+                searchQuery={searchQuery}
+                onSearchChange={setSearchQuery}
+                onOpenCommandPalette={() => setCmdOpen(true)}
+                isLoading={isFeedLoading}
+                feedError={feedError}
+                onRetryFeeds={() => loadAllFeeds(true)}
+                urgentAlerts={urgentAlerts}
+                reduceMotion={reduceMotion}
+                onOpenReadiness={() => setReadinessOpen(true)}
+                onRunAudit={handleRunAccountAudit}
+                isAuditing={isAuditing}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+                onNavigate={setActiveNav}
+                onOpenChat={() => setChatOpen(true)}
+              />
             )}
 
-            {almostResults.length > 0 && (
-              <div className="almost-preview">
-                <h3>Almost Eligible (Missed by 1 Rule)</h3>
-                <ul className="preview-list">
-                  {almostResults.map((item) => (
-                    <li key={item.id} className="preview-item preview-item-almost">
-                      <strong>{item.name}</strong>
-                      <p className="fail-reason">Missed because: {item.failedReason}</p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {activeNav === 'scholarships' && (
+              <ScholarshipsView
+                profile={user.profile}
+                scholarships={ranked.scholarships}
+                searchQuery={searchQuery}
+                isLoading={isFeedLoading}
+                reduceMotion={reduceMotion}
+                onToggleDocumentReady={handleToggleDocumentReady}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+              />
             )}
-          </section>
-        )}
-      </main>
+
+            {activeNav === 'vacancies' && (
+              <ChallengesView
+                mode="vacancies"
+                feedCategories={challengesFeed.categories}
+                challenges={ranked.challenges}
+                searchQuery={searchQuery}
+                isFallback={isFallbackChallenges}
+                fallbackNote={fallbackNote}
+                isLoading={isFeedLoading}
+                reduceMotion={reduceMotion}
+                onRefresh={() => loadAllFeeds(true)}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+              />
+            )}
+
+            {activeNav === 'challenges' && (
+              <ChallengesView
+                mode="competitions"
+                feedCategories={challengesFeed.categories}
+                challenges={ranked.challenges}
+                searchQuery={searchQuery}
+                isFallback={isFallbackChallenges}
+                fallbackNote={fallbackNote}
+                isLoading={isFeedLoading}
+                reduceMotion={reduceMotion}
+                onRefresh={() => loadAllFeeds(true)}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+              />
+            )}
+
+            {activeNav === 'courses' && (
+              <CoursesView
+                courses={ranked.courses}
+                profile={user.profile}
+                searchQuery={searchQuery}
+                isLoading={isFeedLoading}
+                reduceMotion={reduceMotion}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+              />
+            )}
+
+            {activeNav === 'saves' && (
+              <SavesView
+                user={user}
+                ranked={ranked}
+                searchQuery={searchQuery}
+                reduceMotion={reduceMotion}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+                onSetPipelineStatus={handleSetPipelineStatus}
+                onNavigate={setActiveNav}
+              />
+            )}
+
+            {activeNav === 'todos' && (
+              <TodosView
+                todos={user.todos || []}
+                urgentAlerts={urgentAlerts}
+                user={user}
+                onAddTodo={handleAddTodo}
+                onToggleTodo={handleToggleTodo}
+                onDeleteTodo={handleDeleteTodo}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onToast={showToast}
+              />
+            )}
+
+            {activeNav === 'profile' && (
+              <ProfileView
+                user={user}
+                ranked={ranked}
+                reduceMotion={reduceMotion}
+                onRunAudit={handleRunAccountAudit}
+                auditResult={user.aiAudit}
+                isAuditing={isAuditing}
+                onOpenItemById={(id) => setSelectedItemId(id)}
+                onSaveCredentials={handleUpdateCredentials}
+                onSaveAchievement={handleSaveAchievement}
+                onDeleteAchievement={handleDeleteAchievement}
+                onToggleDocumentReady={handleToggleDocumentReady}
+                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenDetails={handleOpenDetails}
+                onToggleSave={handleToggleSave}
+                onToggleFavorite={handleToggleFavorite}
+                onRemoveChatSignal={handleRemoveChatSignal}
+                onOpenChat={() => setChatOpen(true)}
+              />
+            )}
+          </main>
+
+          <AiChatPanel
+            isOpen={chatOpen}
+            chatState={user.chatState}
+            messages={user.chatMessages || []}
+            activeProviderLabel={activeProviderSummary.label}
+            isGenerating={isGeneratingChat}
+            onSendMessage={handleSendChatMessage}
+            onRemoveInterest={handleRemoveChatSignal}
+            onOpenRecommendation={(id) => setSelectedItemId(id)}
+            onClose={() => setChatOpen(false)}
+          />
+        </div>
+      </div>
+
+      {/* First-Visit Welcome Gate Modal */}
+      <WelcomeGateModal isOpen={welcomeOpen} onEnter={handleDismissWelcome} />
+
+      {/* Left Tilted Card -> Profile & Document Readiness Checklist Drawer */}
+      <ReadinessDrawer
+        isOpen={readinessOpen}
+        user={user}
+        ranked={ranked}
+        auditResult={user.aiAudit}
+        isAuditing={isAuditing}
+        onToggleDocumentReady={handleToggleDocumentReady}
+        onRunAudit={handleRunAccountAudit}
+        onNavigate={setActiveNav}
+        onOpenItemById={(id) => setSelectedItemId(id)}
+        onClose={() => setReadinessOpen(false)}
+      />
+
+      {/* Right-Side Slide-Over Details Drawer */}
+      <DetailsDrawer
+        item={selectedItem}
+        checklistMap={user.interaction?.checklistProgress || {}}
+        onToggleChecklistDoc={handleToggleChecklistDoc}
+        onToggleSave={handleToggleSave}
+        onToggleFavorite={handleToggleFavorite}
+        onSetPipelineStatus={handleSetPipelineStatus}
+        onAddTodoFromItem={handleAddTodoFromItem}
+        onDismiss={handleDismissItem}
+        onToast={showToast}
+        onClose={() => setSelectedItemId(null)}
+      />
+
+      {/* Global Cmd/Ctrl+K Command Palette */}
+      <CommandPaletteModal
+        isOpen={cmdOpen}
+        ranked={ranked}
+        todos={user.todos || []}
+        onSelectRoute={setActiveNav}
+        onOpenItem={(item) => handleOpenDetails(item)}
+        onOpenChat={() => setChatOpen(true)}
+        onClose={() => setCmdOpen(false)}
+      />
+
+      {/* Settings Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        theme={theme}
+        user={user}
+        onToggleTheme={toggleTheme}
+        onUpdateSettings={handleUpdateSettings}
+        onResetChatMemory={handleResetChatMemory}
+        onExportData={handleExportData}
+        onSignOut={handleSignOut}
+        onClose={() => setSettingsOpen(false)}
+      />
+
+      {/* Live Feedback Toast */}
+      {toastMessage && (
+        <div className="toast-pill" role="status" aria-live="polite">
+          <IconSparkles size={14} />
+          <span>{toastMessage}</span>
+        </div>
+      )}
     </div>
   );
 }
