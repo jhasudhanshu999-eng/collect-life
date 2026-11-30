@@ -198,12 +198,12 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
   return (
     <div className="auth-page">
       <header className="auth-topbar">
-        <span className="brand-lockup">
-          <span className="brand-mark">CL</span>
-          <span>
-            <span className="brand-name">collect-life</span>
-            <span className="brand-sub">Editorial Opportunity Platform</span>
-          </span>
+        <span className="auth-brand-logo-wrap">
+          <img
+            src="/assets/collect-life-logo.png"
+            alt="Collect Life — Track, Unlock, Grow"
+            className="auth-brand-logo"
+          />
         </span>
 
         <div className="auth-topbar-right">
@@ -387,9 +387,6 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
                     placeholder="Enter developer passcode"
                     required
                   />
-                  <small className="muted">
-                    Local default: <code>collect-dev-2026</code> (override via <code>VITE_DEV_PASSCODE</code>).
-                  </small>
                 </div>
               </>
             ) : mode === 'confirm' ? (

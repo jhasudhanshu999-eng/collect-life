@@ -361,6 +361,33 @@ body {
   gap: 12px;
 }
 
+.auth-brand-logo-wrap {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.auth-brand-logo {
+  width: auto;
+  height: auto;
+  max-height: 52px;
+  max-width: min(260px, 52vw);
+  display: block;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+[data-theme='dark'] .auth-brand-logo-wrap {
+  background: #FAF9F6;
+  padding: 6px 12px;
+  border-radius: 12px;
+}
+
+[data-theme='dark'] .auth-brand-logo {
+  max-height: 44px;
+  mix-blend-mode: normal;
+}
+
 .auth-topbar-right,
 .onboarding-header-actions {
   display: flex;
@@ -3269,6 +3296,19 @@ body {
     padding: 10px 14px;
   }
 
+  .auth-topbar {
+    padding: 14px 16px;
+    flex-wrap: wrap;
+  }
+
+  .auth-brand-logo {
+    max-height: 40px;
+  }
+
+  [data-theme='dark'] .auth-brand-logo {
+    max-height: 34px;
+  }
+
   .kbd-hint {
     display: none;
   }
@@ -3963,7 +4003,7 @@ body {
 .welcome-actions-row {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
   margin-top: 4px;
@@ -4075,16 +4115,33 @@ body {
 .mindly-brand-btn {
   border: none;
   background: transparent;
-  padding: 4px 0;
-  font-family: var(--font-sans);
-  font-size: 1.22rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  padding: 2px 0;
   color: var(--text);
   cursor: pointer;
   display: inline-flex;
-  align-items: flex-start;
+  align-items: center;
   flex-shrink: 0;
+}
+
+.mindly-brand-logo {
+  width: auto;
+  height: auto;
+  max-height: 46px;
+  max-width: min(220px, 46vw);
+  display: block;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+
+[data-theme='dark'] .mindly-brand-btn {
+  background: #FAF9F6;
+  padding: 5px 12px;
+  border-radius: 12px;
+}
+
+[data-theme='dark'] .mindly-brand-logo {
+  max-height: 36px;
+  mix-blend-mode: normal;
 }
 
 .brand-degree {
@@ -4964,6 +5021,14 @@ body {
   .mindly-navbar {
     padding: 16px 18px;
     flex-wrap: wrap;
+  }
+
+  .mindly-brand-logo {
+    max-height: 38px;
+  }
+
+  [data-theme='dark'] .mindly-brand-logo {
+    max-height: 32px;
   }
 
   .mindly-nav-links {

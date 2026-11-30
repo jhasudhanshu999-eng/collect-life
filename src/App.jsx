@@ -975,7 +975,11 @@ export default function App() {
             onClick={handleBrandClick}
             aria-label="collect-life home"
           >
-            collect-life<span className="brand-degree">&deg;</span>
+            <img
+              src="/assets/collect-life-logo.png"
+              alt="Collect Life — Track, Unlock, Grow"
+              className="mindly-brand-logo"
+            />
           </button>
 
           <nav className="mindly-nav-links" aria-label="Primary navigation">

@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { IconSparkles, IconX } from './Icons.jsx';
 
-const PINTEREST_BOARD_URL = 'https://www.pinterest.com/ideas/free-education/907340982297/';
-
 /**
  * First-Visit Welcome Gate Modal.
  * Appears whenever localStorage (`collect_life_welcomed`) or cookie (`collect_life_welcomed=1`)
- * is missing, featuring a theme-blended local educational visual and Pinterest link.
+ * is missing, featuring a theme-blended local educational visual.
  */
 export default function WelcomeGateModal({ isOpen, onEnter }) {
   const enterBtnRef = useRef(null);
@@ -73,14 +71,6 @@ export default function WelcomeGateModal({ isOpen, onEnter }) {
         </div>
 
         <div className="welcome-actions-row">
-          <a
-            href={PINTEREST_BOARD_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn btn-secondary btn-pill"
-          >
-            Explore on Pinterest &#8599;
-          </a>
           <button
             ref={enterBtnRef}
             type="button"
