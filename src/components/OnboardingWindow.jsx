@@ -1,8 +1,16 @@
 import { useState } from 'react';
 import { CHALLENGE_CATEGORIES, DOCUMENT_READINESS_ITEMS } from '../config/challengeCategories.js';
-import { createDefaultDocumentReadiness } from '../utils/storage.js';
+import {
+  areAllNecessaryDocumentsVerified,
+  getVerifiedDocumentsCount,
+} from '../utils/documentVerifier.js';
+import {
+  createDefaultDocumentReadiness,
+  createDefaultDocumentUploads,
+} from '../utils/storage.js';
 import CollegeLocationPicker from './CollegeLocationPicker.jsx';
-import { IconCheck, IconMoon, IconSun, IconX } from './Icons.jsx';
+import DocumentUploadChecklist from './DocumentUploadChecklist.jsx';
+import { IconMoon, IconSun, IconX } from './Icons.jsx';
 
 export const INDIAN_STATES = [
   'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa',
@@ -61,13 +69,16 @@ export function CredentialFieldsForm({
   initialHandle = '',
   onSave,
   onCancel,
+  onAllDocumentsVerified,
   submitLabel = 'Save Credentials & Launch Workspace',
   showSampleFill = true,
 }) {
   const [form, setForm] = useState(() => ({
     fullName: initialProfile?.fullName || '',
     handle: initialProfile?.handle || initialHandle || '',
-    college: initialProfile?.college || '',
+    college: initialProfile?.collegeName || initialProfile?.college || '',
+    collegeName: initialProfile?.collegeName || initialProfile?.college || '',
+    aisheCode: initialProfile?.aisheCode || '',
     field: initialProfile?.field || 'coding-programming',
     degreeBranch: initialProfile?.degreeBranch || '',
     course: initialProfile?.course || 'UG',
@@ -83,7 +94,8 @@ export function CredentialFieldsForm({
         ? String(initialProfile.income)
         : '380000',
     state: initialProfile?.state || '',
-    city: initialProfile?.city || '',
+    district: initialProfile?.district || initialProfile?.city || '',
+    city: initialProfile?.city || initialProfile?.district || '',
     mobile: initialProfile?.mobile || '',
     category: initialProfile?.category || '',
     gender: initialProfile?.gender || '',
@@ -92,6 +104,7 @@ export function CredentialFieldsForm({
     preferredMode: initialProfile?.preferredMode || 'Any',
     preferredLocation: initialProfile?.preferredLocation || '',
     documentReadiness: createDefaultDocumentReadiness(initialProfile?.documentReadiness),
+    documentUploads: createDefaultDocumentUploads(initialProfile?.documentUploads),
   }));
 
   const [skillInput, setSkillInput] = useState('');
@@ -134,14 +147,39 @@ export function CredentialFieldsForm({
     });
   }
 
-  function toggleDocumentReady(docName) {
-    setForm((prev) => ({
-      ...prev,
-      documentReadiness: {
-        ...prev.documentReadiness,
-        [docName]: !prev.documentReadiness?.[docName],
-      },
-    }));
+  function handleUploadVerifiedDocInForm(docName, record) {
+    setForm((prev) => {
+      const next = {
+        ...prev,
+        documentReadiness: {
+          ...prev.documentReadiness,
+          [docName]: true,
+        },
+        documentUploads: {
+          ...(prev.documentUploads || {}),
+          [docName]: record,
+        },
+      };
+      if (areAllNecessaryDocumentsVerified(next)) {
+        queueMicrotask(() => onAllDocumentsVerified?.(next));
+      }
+      return next;
+    });
+  }
+
+  function handleRemoveDocInForm(docName) {
+    setForm((prev) => {
+      const nextUploads = { ...(prev.documentUploads || {}) };
+      delete nextUploads[docName];
+      return {
+        ...prev,
+        documentReadiness: {
+          ...prev.documentReadiness,
+          [docName]: false,
+        },
+        documentUploads: nextUploads,
+      };
+    });
   }
 
   function addCustomSkill() {
@@ -166,22 +204,20 @@ export function CredentialFieldsForm({
       incomeBracket: '2.5l-5l',
       income: '380000',
       state: 'West Bengal',
+      district: 'Haldia',
       city: 'Haldia',
       mobile: '+919876543210',
-      college: 'Haldia Institute of Technology',
+      college: 'Haldia Institute of Technology (HIT)',
+      collegeName: 'Haldia Institute of Technology (HIT)',
+      aisheCode: 'C-WB005',
       category: 'OBC',
       gender: 'Female',
       skills: ['React', 'Python', 'AWS Cloud', 'DSA'],
       careerGoals: ['Summer Internship', 'Hackathon Wins', 'Scholarships & Aid', 'Free Skill Certifications'],
       preferredMode: 'Hybrid',
       preferredLocation: 'Bengaluru / Haldia / Remote',
-      documentReadiness: {
-        'College ID': true,
-        'Income Certificate': false,
-        Bonafide: true,
-        Resume: true,
-        Portfolio: true,
-      },
+      documentReadiness: createDefaultDocumentReadiness({}),
+      documentUploads: createDefaultDocumentUploads({}),
     });
     setErrors({});
   }
@@ -191,7 +227,9 @@ export function CredentialFieldsForm({
     const nextErrors = {};
     if (!form.fullName.trim()) nextErrors.fullName = 'Full name is required.';
     if (!form.handle.trim()) nextErrors.handle = 'Choose a @handle.';
-    if (!form.college.trim()) nextErrors.college = 'College or institution name is required.';
+    if (!String(form.collegeName || form.college || '').trim()) {
+      nextErrors.college = 'College or institution name is required.';
+    }
     if (!form.degreeBranch.trim()) nextErrors.degreeBranch = 'Enter your degree and branch.';
     if (!form.state) nextErrors.state = 'Select your State / UT.';
     if (!form.category) nextErrors.category = 'Select your category.';
@@ -219,11 +257,18 @@ export function CredentialFieldsForm({
         .toLowerCase()
         .replace(/[^a-z0-9_]/g, '') || 'student';
 
+    const trimmedCollege = String(form.collegeName || form.college || '').trim();
+    const trimmedDistrict = String(form.district || form.city || '').trim();
+
     onSave({
       ...form,
       fullName: form.fullName.trim(),
       handle: cleanHandle,
-      college: form.college.trim(),
+      college: trimmedCollege,
+      collegeName: trimmedCollege,
+      district: trimmedDistrict,
+      city: trimmedDistrict,
+      aisheCode: String(form.aisheCode || '').trim(),
       degreeBranch: form.degreeBranch.trim(),
       marksPercent: Number(form.marksPercent),
       cgpa: form.cgpa ? Number(form.cgpa) : '',
@@ -232,9 +277,7 @@ export function CredentialFieldsForm({
     });
   }
 
-  const readyDocsCount = DOCUMENT_READINESS_ITEMS.filter(
-    (doc) => form.documentReadiness?.[doc]
-  ).length;
+  const readyDocsCount = getVerifiedDocumentsCount(form);
 
   return (
     <form onSubmit={handleSubmit} className="onboarding-form" noValidate>
@@ -281,11 +324,30 @@ export function CredentialFieldsForm({
         <div className="field-group form-span-2">
           <CollegeLocationPicker
             state={form.state}
-            city={form.city}
-            college={form.college}
+            district={form.district || form.city}
+            collegeName={form.collegeName || form.college}
+            aisheCode={form.aisheCode}
             onChangeState={(val) => updateField('state', val)}
-            onChangeCity={(val) => updateField('city', val)}
-            onChangeCollege={(val) => updateField('college', val)}
+            onChangeDistrict={(val) => {
+              updateField('district', val);
+              updateField('city', val);
+            }}
+            onChangeCollege={(val) => {
+              updateField('college', val);
+              updateField('collegeName', val);
+            }}
+            onChangeAisheCode={(val) => updateField('aisheCode', val)}
+            onChangeCollegeSelection={(sel) => {
+              setForm((prev) => ({
+                ...prev,
+                state: sel.state || '',
+                district: sel.district || '',
+                city: sel.district || '',
+                college: sel.collegeName || '',
+                collegeName: sel.collegeName || '',
+                aisheCode: sel.aisheCode || '',
+              }));
+            }}
             idPrefix="cred"
           />
           {errors.state && <span className="field-error">{errors.state}</span>}
@@ -534,27 +596,14 @@ export function CredentialFieldsForm({
       </div>
 
       <div className="form-section-title">
-        4. Document Readiness Checklist ({readyDocsCount}/{DOCUMENT_READINESS_ITEMS.length} Ready)
+        4. Verify &amp; Upload Necessary Certificates ({readyDocsCount}/{DOCUMENT_READINESS_ITEMS.length} Verified)
       </div>
-      <div className="doc-readiness-grid">
-        {DOCUMENT_READINESS_ITEMS.map((docName) => {
-          const isReady = Boolean(form.documentReadiness?.[docName]);
-          return (
-            <button
-              key={docName}
-              type="button"
-              className={isReady ? 'doc-ready-pill doc-ready-pill-active' : 'doc-ready-pill'}
-              aria-pressed={isReady}
-              onClick={() => toggleDocumentReady(docName)}
-            >
-              <span className="doc-ready-check" aria-hidden="true">
-                {isReady && <IconCheck size={12} />}
-              </span>
-              <span>{docName}</span>
-            </button>
-          );
-        })}
-      </div>
+      <DocumentUploadChecklist
+        documentReadiness={form.documentReadiness}
+        documentUploads={form.documentUploads}
+        onUploadVerifiedDoc={handleUploadVerifiedDocInForm}
+        onRemoveDoc={handleRemoveDocInForm}
+      />
 
       <div className="form-footer-actions">
         {onCancel && (
@@ -573,7 +622,14 @@ export function CredentialFieldsForm({
 /**
  * Window 2: Mandatory Credential & Onboarding Window (NOT in sidebar navigation).
  */
-export default function OnboardingWindow({ user, theme, onToggleTheme, onCompleteOnboarding, onSignOut }) {
+export default function OnboardingWindow({
+  user,
+  theme,
+  onToggleTheme,
+  onCompleteOnboarding,
+  onAllDocumentsVerified,
+  onSignOut,
+}) {
   return (
     <div className="onboarding-page">
       <header className="onboarding-header">
@@ -615,6 +671,7 @@ export default function OnboardingWindow({ user, theme, onToggleTheme, onComplet
             initialProfile={user?.profile}
             initialHandle={user?.handle}
             onSave={onCompleteOnboarding}
+            onAllDocumentsVerified={onAllDocumentsVerified}
             submitLabel="Complete Setup & Enter Dashboard →"
           />
         </section>

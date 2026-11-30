@@ -6005,3 +6005,382 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* =========================================================
+   Certificate Verification Checklist & ID Completion Popup
+   ========================================================= */
+.doc-verify-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.doc-verify-summary-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.doc-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+
+.doc-count-pill.is-complete {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #059669;
+}
+
+[data-theme='dark'] .doc-count-pill.is-complete {
+  color: #6EE7B7;
+}
+
+.doc-verify-list {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.doc-verify-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 13px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+.doc-verify-row.is-verified {
+  border-color: rgba(16, 185, 129, 0.35);
+  background: rgba(16, 185, 129, 0.06);
+}
+
+.doc-verify-row.is-error {
+  border-color: rgba(239, 68, 68, 0.48);
+}
+
+.doc-verify-main {
+  flex: 1 1 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.doc-verify-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.doc-verify-title-line strong {
+  font-size: 0.88rem;
+}
+
+.doc-ready-check.is-checked {
+  background: #10B981;
+  border-color: #10B981;
+  color: #FFFFFF;
+}
+
+.doc-status-badge {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.doc-status-badge.badge-verified {
+  background: rgba(16, 185, 129, 0.15);
+  color: #059669;
+}
+
+[data-theme='dark'] .doc-status-badge.badge-verified {
+  color: #6EE7B7;
+}
+
+.doc-status-badge.badge-pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #B45309;
+}
+
+[data-theme='dark'] .doc-status-badge.badge-pending {
+  color: #FCD34D;
+}
+
+.doc-file-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  word-break: break-all;
+}
+
+.doc-mini-thumb {
+  width: 30px;
+  height: 24px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.doc-verify-error {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 5px;
+  font-size: 0.76rem;
+  color: #DC2626;
+  line-height: 1.35;
+}
+
+[data-theme='dark'] .doc-verify-error {
+  color: #FCA5A5;
+}
+
+.doc-verify-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.doc-upload-trigger {
+  cursor: pointer;
+}
+
+/* Congratulations Small Popup Box */
+.id-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.56);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  z-index: 120;
+}
+
+.id-popup-card {
+  position: relative;
+  width: 100%;
+  max-width: 430px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 26px 24px 22px;
+  text-align: center;
+  box-shadow: 0 28px 64px rgba(0, 0, 0, 0.28);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  animation: idPopupIn 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes idPopupIn {
+  from { opacity: 0; transform: scale(0.94) translateY(8px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.id-popup-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+}
+
+.id-popup-icon-ring {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.36);
+  color: #059669;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-theme='dark'] .id-popup-icon-ring {
+  color: #6EE7B7;
+}
+
+.id-popup-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.id-popup-title {
+  margin: 2px 0 0;
+  font-size: 1.65rem;
+}
+
+.id-popup-message {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 600;
+  line-height: 1.42;
+  color: var(--text);
+}
+
+.id-popup-sub {
+  margin: 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: var(--text-muted);
+}
+
+.id-popup-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.id-verified-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+[data-theme='dark'] .id-verified-chip {
+  color: #6EE7B7;
+}
+
+.id-popup-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+/* AISHE College Directory Combobox Enhancements */
+.college-toolbar-right {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.entire-state-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.entire-state-toggle input {
+  width: auto !important;
+  margin: 0;
+  cursor: pointer;
+}
+
+.aishe-inline-chip,
+.aishe-code-badge {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(79, 70, 229, 0.12);
+  color: #4338CA;
+  border: 1px solid rgba(79, 70, 229, 0.25);
+}
+
+[data-theme='dark'] .aishe-inline-chip,
+[data-theme='dark'] .aishe-code-badge {
+  background: rgba(129, 140, 248, 0.16);
+  color: #C7D2FE;
+  border-color: rgba(129, 140, 248, 0.3);
+}
+
+.college-results-hint {
+  padding: 6px 10px;
+  font-size: 0.71rem;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.college-dropdown-footer {
+  position: sticky;
+  bottom: 0;
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
+.college-manual-footer-btn {
+  width: 100%;
+  border: 1px dashed var(--border);
+  background: var(--bg-subtle);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+  text-align: center;
+}
+
+.college-manual-footer-btn:hover {
+  border-color: var(--text);
+}
+
+.college-show-more-btn {
+  width: 100%;
+  margin: 4px 0 2px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--primary, #4f46e5);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.college-show-more-btn:hover {
+  background: var(--bg-subtle);
+}

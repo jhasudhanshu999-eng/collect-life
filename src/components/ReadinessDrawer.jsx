@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { DOCUMENT_READINESS_ITEMS } from '../config/challengeCategories.js';
 import { computeReadinessMetrics } from '../logic/challengesFilter.js';
-import { IconCheck, IconSparkles, IconX } from './Icons.jsx';
+import DocumentUploadChecklist from './DocumentUploadChecklist.jsx';
+import { IconSparkles, IconX } from './Icons.jsx';
 
 /**
  * Interactive Profile & Document Readiness Checklist Drawer,
@@ -13,7 +13,8 @@ export default function ReadinessDrawer({
   ranked,
   auditResult,
   isAuditing = false,
-  onToggleDocumentReady,
+  onUploadVerifiedDoc,
+  onRemoveDoc,
   onRunAudit,
   onNavigate,
   onOpenItemById,
@@ -109,34 +110,18 @@ export default function ReadinessDrawer({
 
           <div className="drawer-section">
             <div className="checklist-head">
-              <h3>Core Documents Checklist</h3>
+              <h3>Necessary Certificates Verification</h3>
               <span className="checklist-count mono-num">
-                {metrics.readyCount}/{metrics.totalDocs} ready
+                {metrics.readyCount}/{metrics.totalDocs} verified
               </span>
             </div>
-            <p className="muted-copy" style={{ marginBottom: 10 }}>
-              Tick the documents you already have scanned &amp; verified. Your status updates
-              scholarships and readiness live across the workspace.
-            </p>
-            <div className="checklist-items">
-              {DOCUMENT_READINESS_ITEMS.map((docName) => {
-                const checked = Boolean(profile.documentReadiness?.[docName]);
-                return (
-                  <label
-                    key={docName}
-                    className={checked ? 'checklist-row checklist-row-done' : 'checklist-row'}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => onToggleDocumentReady?.(docName)}
-                    />
-                    <span style={{ flex: 1 }}>{docName}</span>
-                    {checked && <IconCheck size={14} />}
-                  </label>
-                );
-              })}
-            </div>
+            <DocumentUploadChecklist
+              compact
+              documentReadiness={profile.documentReadiness}
+              documentUploads={profile.documentUploads}
+              onUploadVerifiedDoc={onUploadVerifiedDoc}
+              onRemoveDoc={onRemoveDoc}
+            />
           </div>
 
           <div className="drawer-section">

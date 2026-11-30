@@ -42,6 +42,19 @@ import {
   routeChatCompletion,
 } from '../src/services/llmRouter.js';
 import { normalizeCompanyListing } from '../src/services/api.js';
+import {
+  areAllNecessaryDocumentsVerified,
+  verifyDocumentBuffer,
+} from '../src/utils/documentVerifier.js';
+import {
+  buildInstitutionAcronyms,
+  clearCollegesCacheForTests,
+  fetchAllCollegesDirectory,
+  fetchCollegesByState,
+  fetchCollegeStates,
+  filterStateColleges,
+  slugifyStateName,
+} from '../src/services/collegesService.js';
 
 const scholarships = JSON.parse(
   fs.readFileSync(path.resolve(process.cwd(), 'public/data/scholarships.json'), 'utf-8')
@@ -340,4 +353,180 @@ test('readiness math shows exact 0% for 0/5 docs, formats IST dates, sanitizes g
   assert.equal(shouldShowWelcomeGate(), true);
   globalThis.window = prevWin;
   globalThis.document = prevDoc;
+});
+
+test('documentVerifier validates binary PDF/image headers, rejects spoofs/duplicates, and gates ID completion', () => {
+  const makePdfBytes = (label) => {
+    const body = `%PDF-1.4\n% ${label}\n` + 'x'.repeat(300) + '\n%%EOF';
+    return new TextEncoder().encode(body);
+  };
+  const makePngBytes = (seedByte) => {
+    const arr = new Uint8Array(320);
+    arr.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d], 0);
+    arr.fill(seedByte, 16);
+    return arr;
+  };
+
+  // Rejects spoofed PDF (plain text renamed .pdf)
+  const spoofed = verifyDocumentBuffer({
+    bytes: new TextEncoder().encode('hello world plain text '.repeat(20)),
+    fileName: 'income.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 460,
+    docName: 'Income Certificate',
+  });
+  assert.equal(spoofed.verified, false);
+  assert.match(spoofed.message, /verification failed/i);
+
+  // Rejects tiny undersized image resolution
+  const tinyPng = verifyDocumentBuffer({
+    bytes: makePngBytes(11),
+    fileName: 'tiny.png',
+    mimeType: 'image/png',
+    sizeBytes: 320,
+    docName: 'College ID',
+    imageDimensions: { width: 40, height: 30 },
+  });
+  assert.equal(tinyPng.verified, false);
+  assert.match(tinyPng.message, /resolution/i);
+
+  // Accepts real PDF & PNG files and detects duplicates across documents
+  const collegePdf = verifyDocumentBuffer({
+    bytes: makePdfBytes('College ID 01'),
+    fileName: 'college-id.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 340,
+    docName: 'College ID',
+  });
+  assert.equal(collegePdf.verified, true);
+
+  const duplicateReuse = verifyDocumentBuffer({
+    bytes: makePdfBytes('College ID 01'),
+    fileName: 'reused-income.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 340,
+    docName: 'Income Certificate',
+    existingUploads: { 'College ID': collegePdf.record },
+  });
+  assert.equal(duplicateReuse.verified, false);
+  assert.match(duplicateReuse.message, /already uploaded/i);
+
+  // Verifies all 5 necessary documents must be verified before ID completion triggers
+  const docFiles = [
+    ['College ID', collegePdf.record],
+    ['Income Certificate', verifyDocumentBuffer({ bytes: makePdfBytes('Income Cert 02'), fileName: 'income.pdf', mimeType: 'application/pdf', sizeBytes: 340, docName: 'Income Certificate' }).record],
+    ['Bonafide', verifyDocumentBuffer({ bytes: makePdfBytes('Bonafide 03'), fileName: 'bonafide.pdf', mimeType: 'application/pdf', sizeBytes: 340, docName: 'Bonafide' }).record],
+    ['Resume', verifyDocumentBuffer({ bytes: makePdfBytes('Resume 04'), fileName: 'resume.pdf', mimeType: 'application/pdf', sizeBytes: 340, docName: 'Resume' }).record],
+    ['Portfolio', verifyDocumentBuffer({ bytes: makePngBytes(77), fileName: 'portfolio.png', mimeType: 'image/png', sizeBytes: 320, docName: 'Portfolio', imageDimensions: { width: 800, height: 600 } }).record],
+  ];
+
+  const partialProfile = {
+    documentReadiness: { 'College ID': true, 'Income Certificate': true, Bonafide: true, Resume: true, Portfolio: false },
+    documentUploads: Object.fromEntries(docFiles.slice(0, 4)),
+  };
+  assert.equal(areAllNecessaryDocumentsVerified(partialProfile), false);
+
+  const fakedNoUploadProfile = {
+    documentReadiness: { 'College ID': true, 'Income Certificate': true, Bonafide: true, Resume: true, Portfolio: true },
+    documentUploads: {},
+  };
+  assert.equal(areAllNecessaryDocumentsVerified(fakedNoUploadProfile), false);
+
+  const completeProfile = {
+    documentReadiness: { 'College ID': true, 'Income Certificate': true, Bonafide: true, Resume: true, Portfolio: true },
+    documentUploads: Object.fromEntries(docFiles),
+  };
+  assert.equal(areAllNecessaryDocumentsVerified(completeProfile), true);
+});
+
+test('collegesService performs state-sharded Map caching, acronym search (HIT), entire-state toggle, and top-50 virtualization', async () => {
+  assert.equal(slugifyStateName('West Bengal'), 'west-bengal');
+  assert.ok(buildInstitutionAcronyms('Haldia Institute of Technology').includes('hit'));
+
+  // Build 6,200 simulated rows (like Maharashtra / UP AISHE scale)
+  const largeShard = [
+    ['C-6217', 'Haldia Institute of Technology', 'Purba Medinipur', 'Affiliated College'],
+    ['U-0570', 'Jadavpur University', 'Kolkata', 'State Public University'],
+  ];
+  for (let i = 1; i <= 6200; i += 1) {
+    largeShard.push([`C-${20000 + i}`, `Engineering Institute Branch ${i}`, i % 2 === 0 ? 'Kolkata' : 'Howrah', 'Private College']);
+  }
+
+  // Acronym "HIT" finds Haldia Institute of Technology immediately even across state
+  const hitScoped = filterStateColleges({
+    rows: largeShard,
+    district: 'Purba Medinipur',
+    searchEntireState: false,
+    query: 'HIT',
+  });
+  assert.equal(hitScoped.items[0].name, 'Haldia Institute of Technology');
+  assert.equal(hitScoped.items[0].aisheCode, 'C-6217');
+
+  // Searching "HIT" scoped to Kolkata excludes Purba Medinipur unless searchEntireState is enabled
+  const wrongDistrict = filterStateColleges({
+    rows: largeShard,
+    district: 'Kolkata',
+    searchEntireState: false,
+    query: 'HIT',
+  });
+  assert.equal(wrongDistrict.totalMatches, 0);
+
+  const entireState = filterStateColleges({
+    rows: largeShard,
+    district: 'Kolkata',
+    searchEntireState: true,
+    query: 'HIT',
+  });
+  assert.equal(entireState.items[0].name, 'Haldia Institute of Technology');
+
+  // Strictly caps rendered items at 50 even when 3,100+ rows match
+  const capped = filterStateColleges({
+    rows: largeShard,
+    district: 'Kolkata',
+    searchEntireState: false,
+    query: 'Engineering',
+    limit: 50,
+  });
+  assert.ok(capped.totalMatches >= 3000);
+  assert.equal(capped.items.length, 50);
+
+  // Verify single-fetch Map caching via mocked global fetch
+  clearCollegesCacheForTests();
+  let fetchCalls = [];
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    fetchCalls.push(url);
+    if (String(url).endsWith('states.json')) {
+      return {
+        ok: true,
+        headers: { get: () => 'application/json' },
+        json: async () => ({
+          source: 'aishe-test',
+          states: [{ name: 'West Bengal', slug: 'west-bengal', type: 'State', count: 2, districts: ['Purba Medinipur', 'Kolkata'] }],
+        }),
+      };
+    }
+    return {
+      ok: true,
+      headers: { get: () => 'application/json' },
+      json: async () => largeShard.slice(0, 2),
+    };
+  };
+
+  try {
+    const states = await fetchCollegeStates();
+    assert.equal(states.states[0].slug, 'west-bengal');
+    const first = await fetchCollegesByState('West Bengal');
+    const second = await fetchCollegesByState('West Bengal');
+    assert.equal(first.length, 2);
+    assert.equal(second.length, 2);
+    assert.equal(fetchCalls.filter((u) => u.includes('west-bengal.json')).length, 1);
+
+    const allIndia = await fetchAllCollegesDirectory();
+    assert.equal(allIndia.length, 2);
+    assert.equal(allIndia[0][4], 'West Bengal');
+  } finally {
+    globalThis.fetch = prevFetch;
+    clearCollegesCacheForTests();
+  }
 });

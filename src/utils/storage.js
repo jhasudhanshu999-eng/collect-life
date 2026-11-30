@@ -90,6 +90,16 @@ export function createDefaultDocumentReadiness(overrides = {}) {
   return map;
 }
 
+export function createDefaultDocumentUploads(overrides = {}) {
+  const map = {};
+  for (const doc of DOCUMENT_READINESS_ITEMS) {
+    if (overrides && overrides[doc] && typeof overrides[doc] === 'object') {
+      map[doc] = { ...overrides[doc] };
+    }
+  }
+  return map;
+}
+
 export function createDefaultUserRecord({
   userId,
   email,
@@ -109,12 +119,14 @@ export function createDefaultUserRecord({
     {
       fullName: initialProfile.fullName ?? fullName,
       handle: candidateHandle,
-      college: initialProfile.college || '',
+      college: initialProfile.collegeName || initialProfile.college || '',
       degreeBranch: initialProfile.degreeBranch || '',
     },
     'student'
   );
 
+  const resolvedDistrict = String(initialProfile.district || initialProfile.city || '').trim();
+  const resolvedAishe = String(initialProfile.aisheCode || '').trim();
   const normalizedRole = role === 'company' || role === 'developer' ? role : 'student';
 
   return {
@@ -129,6 +141,8 @@ export function createDefaultUserRecord({
       handle: sanitized.handle,
       mobile: initialProfile.mobile || '',
       college: sanitized.college,
+      collegeName: sanitized.college,
+      aisheCode: resolvedAishe,
       field: initialProfile.field || 'coding-programming',
       degree: initialProfile.degree || '',
       branch: initialProfile.branch || '',
@@ -140,19 +154,18 @@ export function createDefaultUserRecord({
       incomeBracket: initialProfile.incomeBracket || '2.5l-5l',
       income: initialProfile.income ?? 380000,
       state: initialProfile.state || '',
-      city: initialProfile.city || '',
+      district: resolvedDistrict,
+      city: resolvedDistrict,
       category: initialProfile.category || '',
       gender: initialProfile.gender || '',
       skills: Array.isArray(initialProfile.skills) ? initialProfile.skills : [],
       careerGoals: Array.isArray(initialProfile.careerGoals) ? initialProfile.careerGoals : [],
       preferredMode: initialProfile.preferredMode || 'Any',
       preferredLocation: initialProfile.preferredLocation || '',
-      documentReadiness: createDefaultDocumentReadiness({
-        'College ID': true,
-        Resume: true,
-        ...(initialProfile.documentReadiness || {}),
-      }),
+      documentReadiness: createDefaultDocumentReadiness(initialProfile.documentReadiness || {}),
+      documentUploads: createDefaultDocumentUploads(initialProfile.documentUploads || {}),
     },
+    idCompletedCelebrated: false,
     companyProfile: {
       companyName: initialCompany.companyName || '',
       workEmail: initialCompany.workEmail || (normalizedRole === 'company' ? cleanEmail : ''),
@@ -231,11 +244,13 @@ export function normalizeUserRecord(record) {
     {
       fullName: record.profile?.fullName || '',
       handle: record.profile?.handle || record.handle || defaults.handle,
-      college: record.profile?.college || '',
+      college: record.profile?.collegeName || record.profile?.college || '',
       degreeBranch: record.profile?.degreeBranch || '',
     },
     defaults.handle
   );
+
+  const normDistrict = String(record.profile?.district || record.profile?.city || '').trim();
 
   return {
     ...defaults,
@@ -248,9 +263,15 @@ export function normalizeUserRecord(record) {
       fullName: sanitized.fullName,
       handle: sanitized.handle,
       college: sanitized.college,
+      collegeName: sanitized.college,
+      aisheCode: String(record.profile?.aisheCode || '').trim(),
+      district: normDistrict,
+      city: normDistrict,
       degreeBranch: sanitized.degreeBranch,
       documentReadiness: createDefaultDocumentReadiness(record.profile?.documentReadiness),
+      documentUploads: createDefaultDocumentUploads(record.profile?.documentUploads),
     },
+    idCompletedCelebrated: Boolean(record.idCompletedCelebrated),
     companyProfile: {
       ...defaults.companyProfile,
       ...(record.companyProfile || {}),

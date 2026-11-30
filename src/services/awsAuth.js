@@ -65,8 +65,11 @@ export async function signUpWithAuth({
   password,
   mobile = '',
   state = '',
+  district = '',
   city = '',
+  collegeName = '',
   college = '',
+  aisheCode = '',
   degree = '',
   branch = '',
   yearSemester = '',
@@ -86,12 +89,17 @@ export async function signUpWithAuth({
   const normalizedRole = role === 'company' ? 'company' : 'student';
   const e164Phone = normalizeIndiaPhone(mobile);
   const degreeBranch = [degree, branch].filter(Boolean).join(' · ') || branch || degree || '';
+  const resolvedDistrict = String(district || city || '').trim();
+  const resolvedCollege = String(collegeName || college || '').trim();
   const initialProfile = {
     fullName: String(fullName || '').trim(),
     mobile: e164Phone || String(mobile || '').trim(),
     state: String(state || '').trim(),
-    city: String(city || '').trim(),
-    college: String(college || '').trim(),
+    district: resolvedDistrict,
+    city: resolvedDistrict,
+    college: resolvedCollege,
+    collegeName: resolvedCollege,
+    aisheCode: String(aisheCode || '').trim(),
     degree: String(degree || '').trim(),
     branch: String(branch || '').trim(),
     degreeBranch,

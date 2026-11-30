@@ -41,8 +41,8 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for live JSON feeds so fresh S3/CloudFront updates always win when online
-  if (FEED_PATHS.has(url.pathname)) {
+  // Network-first for live JSON feeds and sharded AISHE college JSON files
+  if (FEED_PATHS.has(url.pathname) || url.pathname.startsWith('/data/colleges/')) {
     event.respondWith(
       fetch(request)
         .then((response) => {

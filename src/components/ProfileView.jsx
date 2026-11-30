@@ -3,6 +3,7 @@ import { CHALLENGE_CATEGORIES, DOCUMENT_READINESS_ITEMS } from '../config/challe
 import { getDocumentReadinessSummary } from '../logic/challengesFilter.js';
 import { formatRupees } from '../logic/matcher.js';
 import { AchievementLightboxModal, AchievementModal } from './AchievementModal.jsx';
+import DocumentUploadChecklist from './DocumentUploadChecklist.jsx';
 import { CredentialFieldsForm, INCOME_BRACKETS } from './OnboardingWindow.jsx';
 import OpportunityCard from './OpportunityCard.jsx';
 import {
@@ -44,7 +45,9 @@ export default function ProfileView({
   onSaveCredentials,
   onSaveAchievement,
   onDeleteAchievement,
-  onToggleDocumentReady,
+  onUploadVerifiedDoc,
+  onRemoveDoc,
+  onAllDocumentsVerified,
   onOpenSettings,
   onOpenDetails,
   onToggleSave,
@@ -231,6 +234,7 @@ export default function ProfileView({
               initialHandle={user?.handle}
               submitLabel="Save Updated Credentials"
               showSampleFill={false}
+              onAllDocumentsVerified={onAllDocumentsVerified}
               onCancel={() => setIsEditing(false)}
               onSave={(updatedProfile) => {
                 onSaveCredentials(updatedProfile);
@@ -395,7 +399,12 @@ export default function ProfileView({
             </div>
             <div className="cred-cell">
               <span className="meta-label">College / Institution</span>
-              <strong>{profile.college}</strong>
+              <strong>{profile.collegeName || profile.college}</strong>
+              {profile.aisheCode && (
+                <span className="aishe-inline-chip mono-num" style={{ marginTop: 4, width: 'fit-content' }}>
+                  AISHE: {profile.aisheCode}
+                </span>
+              )}
             </div>
             <div className="cred-cell">
               <span className="meta-label">Degree &amp; Branch</span>
@@ -416,8 +425,11 @@ export default function ProfileView({
               <strong>{bracketLabel} (₹{formatRupees(profile.income)})</strong>
             </div>
             <div className="cred-cell">
-              <span className="meta-label">State / Category / Gender</span>
-              <strong>{profile.state} &bull; {profile.category} &bull; {profile.gender}</strong>
+              <span className="meta-label">District, State / Category / Gender</span>
+              <strong>
+                {[profile.district || profile.city, profile.state].filter(Boolean).join(', ')} &bull;{' '}
+                {profile.category} &bull; {profile.gender}
+              </strong>
             </div>
             <div className="cred-cell">
               <span className="meta-label">Preferred Mode &amp; Location</span>
@@ -427,27 +439,15 @@ export default function ProfileView({
 
           <div className="cred-docs-section">
             <div className="checklist-head">
-              <span className="meta-label">Document Readiness ({readiness.summaryText})</span>
+              <span className="meta-label">Necessary Certificates Verification ({readiness.summaryText})</span>
               <span className="mono-num readiness-percent-pill">{readiness.percent}%</span>
             </div>
-            <div className="readiness-pills-row">
-              {DOCUMENT_READINESS_ITEMS.map((docName) => {
-                const isReady = Boolean(profile.documentReadiness?.[docName]);
-                return (
-                  <button
-                    key={docName}
-                    type="button"
-                    className={isReady ? 'doc-ready-pill doc-ready-pill-active' : 'doc-ready-pill'}
-                    onClick={() => onToggleDocumentReady?.(docName)}
-                  >
-                    <span className="doc-ready-check" aria-hidden="true">
-                      {isReady && <IconCheck size={12} />}
-                    </span>
-                    <span>{docName}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <DocumentUploadChecklist
+              documentReadiness={profile.documentReadiness}
+              documentUploads={profile.documentUploads}
+              onUploadVerifiedDoc={onUploadVerifiedDoc}
+              onRemoveDoc={onRemoveDoc}
+            />
           </div>
 
           <div className="cred-tags-block">
@@ -562,7 +562,7 @@ export default function ProfileView({
         <header className="resume-head">
           <h1>{profile.fullName || 'Student Resume'}</h1>
           <p className="resume-contact">
-            {user?.email} &bull; @{user?.handle} &bull; {profile.state || 'India'}
+            {user?.email} &bull; @{user?.handle} &bull; {[profile.district || profile.city, profile.state || 'India'].filter(Boolean).join(', ')}
             {profile.preferredLocation ? ` · Open to ${profile.preferredLocation}` : ''}
           </p>
         </header>
@@ -570,7 +570,10 @@ export default function ProfileView({
         <div className="resume-block">
           <h2>Education</h2>
           <div className="resume-row">
-            <strong>{profile.college || 'University / Institution'}</strong>
+            <strong>
+              {profile.collegeName || profile.college || 'University / Institution'}
+              {profile.aisheCode ? ` (AISHE: ${profile.aisheCode})` : ''}
+            </strong>
             <span>{profile.yearSemester}</span>
           </div>
           <p>

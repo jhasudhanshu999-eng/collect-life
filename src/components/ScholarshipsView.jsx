@@ -1,8 +1,7 @@
 import { useMemo, useState } from 'react';
-import { DOCUMENT_READINESS_ITEMS } from '../config/challengeCategories.js';
 import { getDocumentReadinessSummary } from '../logic/challengesFilter.js';
 import { formatRupees } from '../logic/matcher.js';
-import { IconCheck } from './Icons.jsx';
+import DocumentUploadChecklist from './DocumentUploadChecklist.jsx';
 import KineticGallery from './KineticGallery.jsx';
 
 const SCHOLARSHIP_FILTERS = [
@@ -22,7 +21,8 @@ export default function ScholarshipsView({
   searchQuery,
   isLoading,
   reduceMotion = false,
-  onToggleDocumentReady,
+  onUploadVerifiedDoc,
+  onRemoveDoc,
   onOpenDetails,
   onToggleSave,
   onToggleFavorite,
@@ -83,25 +83,13 @@ export default function ScholarshipsView({
           <div className="readiness-fill" style={{ width: `${readiness.percent}%` }} />
         </div>
 
-        <div className="readiness-pills-row">
-          {DOCUMENT_READINESS_ITEMS.map((docName) => {
-            const isReady = Boolean(profile?.documentReadiness?.[docName]);
-            return (
-              <button
-                key={docName}
-                type="button"
-                className={isReady ? 'doc-ready-pill doc-ready-pill-active' : 'doc-ready-pill'}
-                aria-pressed={isReady}
-                onClick={() => onToggleDocumentReady?.(docName)}
-              >
-                <span className="doc-ready-check" aria-hidden="true">
-                  {isReady && <IconCheck size={12} />}
-                </span>
-                <span>{docName}</span>
-              </button>
-            );
-          })}
-        </div>
+        <DocumentUploadChecklist
+          compact
+          documentReadiness={profile?.documentReadiness}
+          documentUploads={profile?.documentUploads}
+          onUploadVerifiedDoc={onUploadVerifiedDoc}
+          onRemoveDoc={onRemoveDoc}
+        />
       </section>
 
       <div className="sample-notice" role="note">

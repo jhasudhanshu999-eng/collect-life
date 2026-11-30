@@ -8,6 +8,7 @@ import CoursesView from './components/CoursesView.jsx';
 import DashboardView from './components/DashboardView.jsx';
 import DetailsDrawer from './components/DetailsDrawer.jsx';
 import DeveloperConsole from './components/DeveloperConsole.jsx';
+import IdCompletionPopup from './components/IdCompletionPopup.jsx';
 import {
   IconArrowUpRight,
   IconBookmark,
@@ -53,6 +54,7 @@ import {
   runInstantAccountAudit,
 } from './utils/chatTracker.js';
 import { rankRecommendations } from './utils/recommender.js';
+import { areAllNecessaryDocumentsVerified } from './utils/documentVerifier.js';
 import { getSavedTheme, saveThemePreference } from './utils/storage.js';
 import { markWelcomeAccepted, shouldShowWelcomeGate } from './utils/welcomeGate.js';
 
@@ -87,6 +89,7 @@ export default function App() {
   const [readinessOpen, setReadinessOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState(null);
+  const [idPopupOpen, setIdPopupOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState('');
 
   const [llmConfig, setLlmConfig] = useState(() => loadLlmConfig());
@@ -324,43 +327,97 @@ export default function App() {
   }
 
   async function handleCompleteOnboarding(completedProfile) {
+    const isNowComplete = areAllNecessaryDocumentsVerified(completedProfile);
+    const shouldCelebrate = isNowComplete && !user.idCompletedCelebrated;
     const nextUser = {
       ...user,
       handle: completedProfile.handle || user.handle,
       onboardingComplete: true,
+      idCompletedCelebrated: isNowComplete ? true : Boolean(user.idCompletedCelebrated),
       profile: completedProfile,
     };
     await saveUpdatedUser(nextUser);
     setActiveNav('dashboard');
     showToast('Credentials saved — opportunity hub ready!');
+    if (shouldCelebrate) {
+      setIdPopupOpen(true);
+    }
   }
 
   async function handleUpdateCredentials(updatedProfile) {
+    const isNowComplete = areAllNecessaryDocumentsVerified(updatedProfile);
+    const shouldCelebrate = isNowComplete && !user.idCompletedCelebrated;
     const nextUser = {
       ...user,
       handle: updatedProfile.handle || user.handle,
       onboardingComplete: true,
+      idCompletedCelebrated: isNowComplete ? true : false,
       profile: updatedProfile,
     };
     await saveUpdatedUser(nextUser);
     showToast('Profile & credentials updated');
+    if (shouldCelebrate) {
+      setIdPopupOpen(true);
+    }
   }
 
-  async function handleToggleDocumentReady(docName) {
+  async function handleUploadVerifiedDocument(docName, record) {
     if (!user) return;
-    const currentDocs = user.profile?.documentReadiness || {};
-    const nextDocs = {
-      ...currentDocs,
-      [docName]: !currentDocs[docName],
+    const nextProfile = {
+      ...user.profile,
+      documentReadiness: {
+        ...(user.profile?.documentReadiness || {}),
+        [docName]: true,
+      },
+      documentUploads: {
+        ...(user.profile?.documentUploads || {}),
+        [docName]: record,
+      },
     };
+    const isNowComplete = areAllNecessaryDocumentsVerified(nextProfile);
+    const shouldCelebrate = isNowComplete && !user.idCompletedCelebrated;
+
     await saveUpdatedUser({
       ...user,
+      idCompletedCelebrated: isNowComplete ? true : Boolean(user.idCompletedCelebrated),
+      profile: nextProfile,
+    });
+    showToast(`${docName} verified & attached to ID`);
+    if (shouldCelebrate) {
+      setIdPopupOpen(true);
+    }
+  }
+
+  async function handleRemoveVerifiedDocument(docName) {
+    if (!user) return;
+    const nextUploads = { ...(user.profile?.documentUploads || {}) };
+    delete nextUploads[docName];
+    await saveUpdatedUser({
+      ...user,
+      idCompletedCelebrated: false,
       profile: {
         ...user.profile,
-        documentReadiness: nextDocs,
+        documentReadiness: {
+          ...(user.profile?.documentReadiness || {}),
+          [docName]: false,
+        },
+        documentUploads: nextUploads,
       },
     });
-    showToast(nextDocs[docName] ? `${docName} marked Ready` : `${docName} marked Missing`);
+    showToast(`${docName} removed — upload again to complete ID`);
+  }
+
+  function handleAllDocsVerifiedFromForm(completedFormProfile) {
+    setUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            idCompletedCelebrated: true,
+            profile: { ...prev.profile, ...completedFormProfile },
+          }
+        : prev
+    );
+    setIdPopupOpen(true);
   }
 
   function getItemToastNoun(item) {
@@ -865,7 +922,13 @@ export default function App() {
           theme={theme}
           onToggleTheme={toggleTheme}
           onCompleteOnboarding={handleCompleteOnboarding}
+          onAllDocumentsVerified={handleAllDocsVerifiedFromForm}
           onSignOut={handleSignOut}
+        />
+        <IdCompletionPopup
+          isOpen={idPopupOpen}
+          studentName={user?.profile?.fullName}
+          onClose={() => setIdPopupOpen(false)}
         />
         <WelcomeGateModal isOpen={welcomeOpen} onEnter={handleDismissWelcome} />
       </>
@@ -1074,7 +1137,8 @@ export default function App() {
                 searchQuery={searchQuery}
                 isLoading={isFeedLoading}
                 reduceMotion={reduceMotion}
-                onToggleDocumentReady={handleToggleDocumentReady}
+                onUploadVerifiedDoc={handleUploadVerifiedDocument}
+                onRemoveDoc={handleRemoveVerifiedDocument}
                 onOpenDetails={handleOpenDetails}
                 onToggleSave={handleToggleSave}
                 onToggleFavorite={handleToggleFavorite}
@@ -1167,7 +1231,9 @@ export default function App() {
                 onSaveCredentials={handleUpdateCredentials}
                 onSaveAchievement={handleSaveAchievement}
                 onDeleteAchievement={handleDeleteAchievement}
-                onToggleDocumentReady={handleToggleDocumentReady}
+                onUploadVerifiedDoc={handleUploadVerifiedDocument}
+                onRemoveDoc={handleRemoveVerifiedDocument}
+                onAllDocumentsVerified={handleAllDocsVerifiedFromForm}
                 onOpenSettings={() => setSettingsOpen(true)}
                 onOpenDetails={handleOpenDetails}
                 onToggleSave={handleToggleSave}
@@ -1202,11 +1268,19 @@ export default function App() {
         ranked={ranked}
         auditResult={user.aiAudit}
         isAuditing={isAuditing}
-        onToggleDocumentReady={handleToggleDocumentReady}
+        onUploadVerifiedDoc={handleUploadVerifiedDocument}
+        onRemoveDoc={handleRemoveVerifiedDocument}
         onRunAudit={handleRunAccountAudit}
         onNavigate={setActiveNav}
         onOpenItemById={(id) => setSelectedItemId(id)}
         onClose={() => setReadinessOpen(false)}
+      />
+
+      <IdCompletionPopup
+        isOpen={idPopupOpen}
+        studentName={user?.profile?.fullName}
+        onClose={() => setIdPopupOpen(false)}
+        onExplore={() => setActiveNav('scholarships')}
       />
 
       {/* Right-Side Slide-Over Details Drawer */}

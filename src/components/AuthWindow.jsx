@@ -50,8 +50,9 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
   const [fullName, setFullName] = useState('');
   const [mobile, setMobile] = useState('');
   const [stateName, setStateName] = useState('');
-  const [city, setCity] = useState('');
-  const [college, setCollege] = useState('');
+  const [district, setDistrict] = useState('');
+  const [collegeName, setCollegeName] = useState('');
+  const [aisheCode, setAisheCode] = useState('');
   const [degree, setDegree] = useState('B.Tech');
   const [branch, setBranch] = useState('');
   const [yearSemester, setYearSemester] = useState('3rd Year UG');
@@ -144,8 +145,11 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
                 password,
                 mobile,
                 state: stateName,
-                city,
-                college,
+                district,
+                city: district,
+                collegeName,
+                college: collegeName,
+                aisheCode,
                 degree,
                 branch,
                 yearSemester,
@@ -153,7 +157,7 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
                 incomeBracket,
                 income: bracketMeta?.approxIncome || 380000,
                 skills,
-                onboardingComplete: Boolean(college.trim() && stateName),
+                onboardingComplete: Boolean(collegeName.trim() && stateName),
               });
 
         if (res.needsConfirmation) {
@@ -436,11 +440,19 @@ export default function AuthWindow({ theme, onToggleTheme, onAuthenticated }) {
                     <div className="field-group signup-span-2">
                       <CollegeLocationPicker
                         state={stateName}
-                        city={city}
-                        college={college}
+                        district={district}
+                        collegeName={collegeName}
+                        aisheCode={aisheCode}
                         onChangeState={setStateName}
-                        onChangeCity={setCity}
-                        onChangeCollege={setCollege}
+                        onChangeDistrict={setDistrict}
+                        onChangeCollege={setCollegeName}
+                        onChangeAisheCode={setAisheCode}
+                        onChangeCollegeSelection={(sel) => {
+                          setStateName(sel.state || '');
+                          setDistrict(sel.district || '');
+                          setCollegeName(sel.collegeName || '');
+                          setAisheCode(sel.aisheCode || '');
+                        }}
                         compact
                         idPrefix="signup-st"
                       />
