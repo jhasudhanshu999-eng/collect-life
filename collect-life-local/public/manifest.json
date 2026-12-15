@@ -1,0 +1,19 @@
+{
+  "name": "collect-life Local — Student Opportunities & Growth Hub",
+  "short_name": "collect-life",
+  "description": "Local-only workspace for Indian student scholarships, competitions, internships, free courses, and Sarvam AI guidance.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FAF9F6",
+  "theme_color": "#111111",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

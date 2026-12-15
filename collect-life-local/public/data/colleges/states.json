@@ -1,0 +1,461 @@
+{
+  "generatedAt": "2026-11-30T13:40:26Z",
+  "source": "seed-fallback",
+  "totalColleges": 215,
+  "states": [
+    {
+      "name": "Andaman and Nicobar Islands",
+      "slug": "andaman-and-nicobar-islands",
+      "type": "Union Territory",
+      "count": 2,
+      "districts": [
+        "Car Nicobar",
+        "Sri Vijaya Puram (Port Blair)"
+      ]
+    },
+    {
+      "name": "Andhra Pradesh",
+      "slug": "andhra-pradesh",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Guntur",
+        "Kakinada",
+        "Sri City",
+        "Tadepalligudem",
+        "Tirupati",
+        "Vijayawada",
+        "Visakhapatnam"
+      ]
+    },
+    {
+      "name": "Arunachal Pradesh",
+      "slug": "arunachal-pradesh",
+      "type": "State",
+      "count": 3,
+      "districts": [
+        "Itanagar",
+        "Nirjuli",
+        "Pasighat",
+        "Yupia"
+      ]
+    },
+    {
+      "name": "Assam",
+      "slug": "assam",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Dibrugarh",
+        "Guwahati",
+        "Jorhat",
+        "Silchar",
+        "Tezpur"
+      ]
+    },
+    {
+      "name": "Bihar",
+      "slug": "bihar",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Bhagalpur",
+        "Darbhanga",
+        "Gaya",
+        "Muzaffarpur",
+        "Nalanda",
+        "Patna"
+      ]
+    },
+    {
+      "name": "Chandigarh",
+      "slug": "chandigarh",
+      "type": "Union Territory",
+      "count": 3,
+      "districts": [
+        "Chandigarh"
+      ]
+    },
+    {
+      "name": "Chhattisgarh",
+      "slug": "chhattisgarh",
+      "type": "State",
+      "count": 5,
+      "districts": [
+        "Bhilai",
+        "Bilaspur",
+        "Naya Raipur",
+        "Raipur"
+      ]
+    },
+    {
+      "name": "Dadra and Nagar Haveli and Daman and Diu",
+      "slug": "dadra-and-nagar-haveli-and-daman-and-diu",
+      "type": "Union Territory",
+      "count": 2,
+      "districts": [
+        "Daman",
+        "Diu",
+        "Silvassa"
+      ]
+    },
+    {
+      "name": "Delhi",
+      "slug": "delhi",
+      "type": "Union Territory",
+      "count": 13,
+      "districts": [
+        "Delhi",
+        "Dwarka",
+        "New Delhi",
+        "Okhla",
+        "Rohini"
+      ]
+    },
+    {
+      "name": "Goa",
+      "slug": "goa",
+      "type": "State",
+      "count": 5,
+      "districts": [
+        "Margao",
+        "Panaji",
+        "Ponda",
+        "Zuarinagar"
+      ]
+    },
+    {
+      "name": "Gujarat",
+      "slug": "gujarat",
+      "type": "State",
+      "count": 8,
+      "districts": [
+        "Ahmedabad",
+        "Anand",
+        "Gandhinagar",
+        "Rajkot",
+        "Surat",
+        "Vadodara"
+      ]
+    },
+    {
+      "name": "Haryana",
+      "slug": "haryana",
+      "type": "State",
+      "count": 6,
+      "districts": [
+        "Faridabad",
+        "Gurugram",
+        "Hisar",
+        "Kurukshetra",
+        "Rohtak",
+        "Sonipat"
+      ]
+    },
+    {
+      "name": "Himachal Pradesh",
+      "slug": "himachal-pradesh",
+      "type": "State",
+      "count": 5,
+      "districts": [
+        "Hamirpur",
+        "Mandi",
+        "Shimla",
+        "Solan",
+        "Una"
+      ]
+    },
+    {
+      "name": "Jammu and Kashmir",
+      "slug": "jammu-and-kashmir",
+      "type": "Union Territory",
+      "count": 5,
+      "districts": [
+        "Anantnag",
+        "Jammu",
+        "Katra",
+        "Srinagar"
+      ]
+    },
+    {
+      "name": "Jharkhand",
+      "slug": "jharkhand",
+      "type": "State",
+      "count": 6,
+      "districts": [
+        "Bokaro",
+        "Dhanbad",
+        "Hazaribagh",
+        "Jamshedpur",
+        "Ranchi"
+      ]
+    },
+    {
+      "name": "Karnataka",
+      "slug": "karnataka",
+      "type": "State",
+      "count": 12,
+      "districts": [
+        "Belagavi",
+        "Bengaluru",
+        "Dharwad",
+        "Hubballi",
+        "Mangaluru",
+        "Manipal",
+        "Mysuru",
+        "Surathkal"
+      ]
+    },
+    {
+      "name": "Kerala",
+      "slug": "kerala",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Kochi",
+        "Kottayam",
+        "Kozhikode",
+        "Palakkad",
+        "Thiruvananthapuram",
+        "Thrissur"
+      ]
+    },
+    {
+      "name": "Ladakh",
+      "slug": "ladakh",
+      "type": "Union Territory",
+      "count": 2,
+      "districts": [
+        "Kargil",
+        "Leh"
+      ]
+    },
+    {
+      "name": "Lakshadweep",
+      "slug": "lakshadweep",
+      "type": "Union Territory",
+      "count": 2,
+      "districts": [
+        "Andrott",
+        "Kavaratti",
+        "Minicoy"
+      ]
+    },
+    {
+      "name": "Madhya Pradesh",
+      "slug": "madhya-pradesh",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Bhopal",
+        "Gwalior",
+        "Indore",
+        "Jabalpur",
+        "Ujjain"
+      ]
+    },
+    {
+      "name": "Maharashtra",
+      "slug": "maharashtra",
+      "type": "State",
+      "count": 13,
+      "districts": [
+        "Amravati",
+        "Aurangabad",
+        "Kolhapur",
+        "Mumbai",
+        "Nagpur",
+        "Nashik",
+        "Pune"
+      ]
+    },
+    {
+      "name": "Manipur",
+      "slug": "manipur",
+      "type": "State",
+      "count": 3,
+      "districts": [
+        "Imphal",
+        "Senapati",
+        "Thoubal"
+      ]
+    },
+    {
+      "name": "Meghalaya",
+      "slug": "meghalaya",
+      "type": "State",
+      "count": 3,
+      "districts": [
+        "Shillong",
+        "Sohra",
+        "Tura"
+      ]
+    },
+    {
+      "name": "Mizoram",
+      "slug": "mizoram",
+      "type": "State",
+      "count": 2,
+      "districts": [
+        "Aizawl",
+        "Lunglei"
+      ]
+    },
+    {
+      "name": "Nagaland",
+      "slug": "nagaland",
+      "type": "State",
+      "count": 2,
+      "districts": [
+        "Chumukedima",
+        "Dimapur",
+        "Kohima"
+      ]
+    },
+    {
+      "name": "Odisha",
+      "slug": "odisha",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Berhampur",
+        "Bhubaneswar",
+        "Cuttack",
+        "Rourkela",
+        "Sambalpur"
+      ]
+    },
+    {
+      "name": "Puducherry",
+      "slug": "puducherry",
+      "type": "Union Territory",
+      "count": 4,
+      "districts": [
+        "Karaikal",
+        "Mahe",
+        "Puducherry"
+      ]
+    },
+    {
+      "name": "Punjab",
+      "slug": "punjab",
+      "type": "State",
+      "count": 6,
+      "districts": [
+        "Amritsar",
+        "Jalandhar",
+        "Ludhiana",
+        "Mohali",
+        "Patiala",
+        "Ropar"
+      ]
+    },
+    {
+      "name": "Rajasthan",
+      "slug": "rajasthan",
+      "type": "State",
+      "count": 7,
+      "districts": [
+        "Ajmer",
+        "Jaipur",
+        "Jodhpur",
+        "Kota",
+        "Pilani",
+        "Udaipur"
+      ]
+    },
+    {
+      "name": "Sikkim",
+      "slug": "sikkim",
+      "type": "State",
+      "count": 3,
+      "districts": [
+        "Gangtok",
+        "Majitar",
+        "Ravangla"
+      ]
+    },
+    {
+      "name": "Tamil Nadu",
+      "slug": "tamil-nadu",
+      "type": "State",
+      "count": 9,
+      "districts": [
+        "Chennai",
+        "Coimbatore",
+        "Madurai",
+        "Thanjavur",
+        "Tiruchirappalli",
+        "Vellore"
+      ]
+    },
+    {
+      "name": "Telangana",
+      "slug": "telangana",
+      "type": "State",
+      "count": 8,
+      "districts": [
+        "Hyderabad",
+        "Karimnagar",
+        "Nizamabad",
+        "Warangal"
+      ]
+    },
+    {
+      "name": "Tripura",
+      "slug": "tripura",
+      "type": "State",
+      "count": 3,
+      "districts": [
+        "Agartala",
+        "Jirania",
+        "Udaipur"
+      ]
+    },
+    {
+      "name": "Uttar Pradesh",
+      "slug": "uttar-pradesh",
+      "type": "State",
+      "count": 11,
+      "districts": [
+        "Agra",
+        "Aligarh",
+        "Greater Noida",
+        "Kanpur",
+        "Lucknow",
+        "Noida",
+        "Prayagraj",
+        "Varanasi"
+      ]
+    },
+    {
+      "name": "Uttarakhand",
+      "slug": "uttarakhand",
+      "type": "State",
+      "count": 5,
+      "districts": [
+        "Dehradun",
+        "Haldwani",
+        "Nainital",
+        "Roorkee",
+        "Srinagar (Garhwal)"
+      ]
+    },
+    {
+      "name": "West Bengal",
+      "slug": "west-bengal",
+      "type": "State",
+      "count": 15,
+      "districts": [
+        "Durgapur",
+        "Haldia",
+        "Howrah",
+        "Kalyani",
+        "Kharagpur",
+        "Kolkata",
+        "Santiniketan",
+        "Siliguri"
+      ]
+    }
+  ]
+}
