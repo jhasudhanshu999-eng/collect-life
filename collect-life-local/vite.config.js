@@ -89,24 +89,27 @@ function attachSarvamMiddleware(middlewares, mode) {
       const model = String(body.model || defaultModel).trim() || defaultModel;
       const messages = Array.isArray(body.messages) ? body.messages : [];
       const temperature = typeof body.temperature === 'number' ? body.temperature : 0.25;
-      const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : 420;
+      const maxTokens = typeof body.max_tokens === 'number' ? body.max_tokens : 800;
+      const reasoningEffort = body.reasoning_effort !== undefined ? body.reasoning_effort : 'none';
 
       const errors = [];
       for (let i = 0; i < candidateKeys.length; i += 1) {
         const key = candidateKeys[i];
         try {
+          const upstreamBody = {
+            model,
+            messages,
+            temperature,
+            max_tokens: maxTokens,
+            ...(reasoningEffort !== null ? { reasoning_effort: reasoningEffort } : {}),
+          };
           const upstream = await fetch(targetUrl, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'api-subscription-key': key,
             },
-            body: JSON.stringify({
-              model,
-              messages,
-              temperature,
-              max_tokens: maxTokens,
-            }),
+            body: JSON.stringify(upstreamBody),
           });
 
           const data = await upstream.json().catch(() => ({}));

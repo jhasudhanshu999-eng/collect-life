@@ -155,15 +155,18 @@ async function callSarvamViaProxyOrDirect({
   model = 'sarvam-105b',
   messages,
   temperature = 0.25,
-  maxTokens = 420,
+  maxTokens = 800,
+  reasoningEffort = 'none',
   signal,
 }) {
+  const effectiveMaxTokens = Math.max(Number(maxTokens || 0), 64);
   const payload = {
     endpoint,
     model,
     messages,
     temperature,
-    max_tokens: maxTokens,
+    max_tokens: effectiveMaxTokens,
+    reasoning_effort: reasoningEffort,
   };
 
   // Prefer same-origin Vite proxy first so browser CORS never blocks Sarvam AI
@@ -208,7 +211,8 @@ async function callSarvamViaProxyOrDirect({
       model,
       messages,
       temperature,
-      max_tokens: maxTokens,
+      max_tokens: effectiveMaxTokens,
+      ...(reasoningEffort !== null ? { reasoning_effort: reasoningEffort } : {}),
     }),
   });
 
