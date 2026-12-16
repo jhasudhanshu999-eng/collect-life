@@ -12,11 +12,17 @@ import {
 } from '../src/utils/recommender.js';
 import {
   buildAdvisorMessages,
+  computeStudentPotentialSnapshot,
   extractChatSignals,
   parseAdvisorLlmResponse,
   runChatAdvisor,
   runInstantAccountAudit,
 } from '../src/utils/chatTracker.js';
+import {
+  detectAgentActionFromText,
+  getAgentActionLabel,
+  sanitizeAgentAction,
+} from '../src/utils/agentActions.js';
 import {
   computeReadinessMetrics,
   formatExplicitDeadlineDate,
@@ -37,8 +43,13 @@ import {
   searchIndianColleges,
 } from '../src/utils/indiaGeo.js';
 import {
-  PROVIDER_PRESETS,
+  AI_SERVICE_CATEGORIES,
+  SARVAM_MODEL_OPTIONS,
+  cleanTextForSpeech,
+  detectProviderFromKey,
   getActiveProviderSummary,
+  getProvidersForCategory,
+  resolveProviderConfig,
   routeChatCompletion,
 } from '../src/services/llmRouter.js';
 import { normalizeCompanyListing } from '../src/services/api.js';
@@ -527,76 +538,123 @@ test('collegesService performs state-sharded Map caching, acronym search (HIT), 
   }
 });
 
-test('Sarvam AI router defaults, .env status summary, and multi-key routing fallback work cleanly', async () => {
-  assert.equal(PROVIDER_PRESETS[0].id, 'sarvam');
-  assert.equal(PROVIDER_PRESETS[0].defaultModel, 'sarvam-105b');
-  assert.equal(PROVIDER_PRESETS[0].defaultEndpoint, 'https://api.sarvam.ai/v2/chat/completions');
+test('llmRouter auto-detects providers from API key prefix, resolves endpoints internally, and isolates categories', async () => {
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'chatbot'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'voice'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'resume-audit'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'embeddings-search'));
 
-  const envSummary = getActiveProviderSummary(
-    { providers: [] },
-    { proxyAvailable: true, envKeysCount: 2, defaultModel: 'sarvam-105b' }
-  );
-  assert.equal(envSummary.mode, 'sarvam-env');
-  assert.equal(envSummary.count, 2);
-  assert.ok(envSummary.label.includes('sarvam-105b'));
+  assert.equal(detectProviderFromKey('AIzaDUMMYKEY123456'), 'gemini');
+  assert.equal(detectProviderFromKey('gsk_dummykey123456'), 'groq');
+  assert.equal(detectProviderFromKey('sk-or-v1-dummykey123'), 'openrouter');
+  assert.equal(detectProviderFromKey('sk_dummyvoicekey123', 'voice'), 'elevenlabs');
+  assert.equal(detectProviderFromKey('sk-proj-dummykey123'), 'openai');
 
-  // Mock Sarvam direct fetch with automatic fallback from failing key #1 to working key #2
-  const calls = [];
-  const prevFetch = globalThis.fetch;
-  globalThis.fetch = async (url, init) => {
-    calls.push({ url, headers: init?.headers || {}, body: JSON.parse(init?.body || '{}') });
-    if (init?.headers?.['api-subscription-key'] === 'bad-key') {
-      return {
-        ok: false,
-        status: 401,
-        headers: { get: () => 'application/json' },
-        json: async () => ({ error: { message: 'Invalid Sarvam key' } }),
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      headers: { get: () => 'application/json' },
-      json: async () => ({
-        model: 'sarvam-105b',
-        choices: [{ message: { role: 'assistant', content: 'Sarvam OK' } }],
-      }),
-    };
+  const geminiMeta = resolveProviderConfig('gemini', 'chatbot');
+  assert.ok(geminiMeta.endpoint.includes('generativelanguage.googleapis.com'));
+  assert.ok(geminiMeta.model.includes('gemini'));
+
+  const elevenMeta = resolveProviderConfig('elevenlabs', 'voice');
+  assert.ok(elevenMeta.endpoint.includes('api.elevenlabs.io'));
+  assert.equal(elevenMeta.category, 'voice');
+
+  const mixedConfig = {
+    providers: [
+      { id: 'v1', category: 'voice', preset: 'elevenlabs', name: 'ElevenLabs Voice', apiKey: 'sk_dummyvoice', enabled: true },
+    ],
   };
+  assert.equal(getProvidersForCategory(mixedConfig, 'voice').length, 1);
+  assert.equal(getProvidersForCategory(mixedConfig, 'chatbot').length, 0);
+  assert.equal(getActiveProviderSummary(mixedConfig, 'chatbot').mode, 'local');
+  assert.equal(getActiveProviderSummary(mixedConfig, 'voice').mode, 'custom');
 
-  try {
-    const routed = await routeChatCompletion({
-      messages: [{ role: 'user', content: 'Recommend free DSA courses' }],
-      configOverride: {
-        providers: [
-          {
-            id: 'k1',
-            preset: 'sarvam',
-            name: 'Sarvam Primary',
-            endpoint: 'https://api.sarvam.ai/v2/chat/completions',
-            model: 'sarvam-105b',
-            apiKey: 'bad-key',
-            enabled: true,
-          },
-          {
-            id: 'k2',
-            preset: 'sarvam',
-            name: 'Sarvam Backup',
-            endpoint: 'https://api.sarvam.ai/v2/chat/completions',
-            model: 'sarvam-105b',
-            apiKey: 'good-sarvam-key',
-            enabled: true,
-          },
-        ],
-      },
-    });
+  // Voice-only key does not intercept chatbot completions
+  const chatRes = await routeChatCompletion({
+    messages: [{ role: 'user', content: 'Hi' }],
+    category: 'chatbot',
+    configOverride: mixedConfig,
+  });
+  assert.equal(chatRes.usedFallback, true);
+  assert.equal(chatRes.providerName, 'Local Rule Engine');
+});
 
-    assert.equal(routed.usedFallback, false);
-    assert.equal(routed.providerName, 'Sarvam Backup');
-    assert.equal(routed.text, 'Sarvam OK');
-    assert.equal(calls.length, 2);
-    assert.equal(calls[1].headers['api-subscription-key'], 'good-sarvam-key');
-  } finally {
-    globalThis.fetch = prevFetch;
-  }
+test('Sarvam AI model suite, key shape detection, potential tracking, and web-app agent actions work end-to-end', () => {
+  // Expanded Sarvam model options
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'sarvam-105b'));
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'sarvam-105b-conversations'));
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'glm5.3-flash'));
+  assert.ok(SARVAM_MODEL_OPTIONS.tts.some((m) => m.id === 'bulbul:v4-flash'));
+  assert.ok(SARVAM_MODEL_OPTIONS.tts.some((m) => m.id === 'bulbul:v3'));
+  assert.ok(SARVAM_MODEL_OPTIONS.stt.some((m) => m.id === 'saaras:v4'));
+
+  // Sarvam shape (`sk_<id>_<secret>`) vs ElevenLabs (`sk_<hex>`)
+  assert.equal(detectProviderFromKey('sk_test1234_FAKEKEYabcdefghij1234', 'chatbot'), 'sarvam');
+  assert.equal(detectProviderFromKey('sk_test1234_FAKEKEYabcdefghij1234', 'voice'), 'sarvam-voice');
+  assert.equal(detectProviderFromKey('sk_dummyvoicekey123', 'voice'), 'elevenlabs');
+
+  // Potential, strength & target role tracking + feed re-ranking
+  const signals = extractChatSignals(
+    'I have built React and AWS serverless apps, am strong in Python, love leading hackathon teams, and target Cloud Engineer roles.',
+    {}
+  );
+  assert.ok(signals.potentialSignals.includes('Systems Builder'));
+  assert.ok(signals.potentialSignals.includes('Leadership & Initiative'));
+  assert.ok(signals.strengthAreas.some((s) => s.toLowerCase().includes('python')));
+  assert.ok(signals.targetRoles.includes('Cloud / DevOps Engineer'));
+
+  const snap = computeStudentPotentialSnapshot(sampleUserContext.profile, signals);
+  assert.ok(snap.tuningScore >= 60);
+  assert.ok(snap.signalCount >= 4);
+
+  const cloudIntern = challenges.find((c) => c.id === 'coding-vacancy-sde-intern-2027');
+  const drawingContest = challenges.find((c) => c.id === 'art-drawing-national-open-2026');
+  const cloudWithPotential = scoreChallengeOrVacancy(
+    cloudIntern,
+    { profile: {}, interaction: {}, chatState: signals },
+    new Date('2026-11-29T12:00:00Z')
+  );
+  const artWithoutPotential = scoreChallengeOrVacancy(
+    drawingContest,
+    { profile: {}, interaction: {}, chatState: signals },
+    new Date('2026-11-29T12:00:00Z')
+  );
+  assert.ok(cloudWithPotential.matchScore > artWithoutPotential.matchScore);
+
+  // Safe deterministic agent action parsing
+  const todoAction = detectAgentActionFromText('Add a todo to polish my SIH pitch deck tomorrow');
+  assert.equal(todoAction?.type, 'add_todo');
+  assert.match(todoAction?.params?.title || '', /polish my sih pitch deck/i);
+  assert.match(todoAction?.params?.dueDate || '', /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(getAgentActionLabel(todoAction).includes('Added To-Do:'));
+
+  assert.deepEqual(detectAgentActionFromText('Switch to dark mode'), {
+    type: 'toggle_theme',
+    params: { theme: 'dark' },
+  });
+  assert.deepEqual(detectAgentActionFromText('Open scholarships'), {
+    type: 'navigate',
+    params: { page: 'scholarships' },
+  });
+  assert.equal(sanitizeAgentAction({ type: 'eval_script', params: { code: 'alert(1)' } }), null);
+  assert.equal(sanitizeAgentAction({ type: 'navigate', params: { page: 'admin-root' } }), null);
+
+  // Parses both <signals> and <action> tags cleanly and strips tags from TTS text
+  const ranked = rankRecommendations({
+    scholarships,
+    challenges,
+    courses,
+    userContext: sampleUserContext,
+    referenceDate: new Date('2026-11-29T12:00:00Z'),
+  });
+  const parsedLlm = parseAdvisorLlmResponse({
+    rawText:
+      'Done! I switched you to **Dark Mode**.\n<signals>{"potential":["Systems Builder"],"interests":["Cloud & AWS"]}</signals>\n<action>{"type":"toggle_theme","params":{"theme":"dark"}}</action>',
+    userMessage: 'Switch to dark mode',
+    currentChatState: {},
+    rankedFeeds: ranked,
+  });
+  assert.equal(parsedLlm.action?.type, 'toggle_theme');
+  assert.equal(parsedLlm.action?.params?.theme, 'dark');
+  assert.ok(parsedLlm.nextChatState.potentialSignals.includes('Systems Builder'));
+  assert.equal(cleanTextForSpeech('Done! **Dark Mode** <action>{"type":"x"}</action>'), 'Done! Dark Mode');
 });

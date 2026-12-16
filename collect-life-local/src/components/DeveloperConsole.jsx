@@ -1,11 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  PROVIDER_PRESETS,
+  AI_SERVICE_CATEGORIES,
+  PROVIDER_CATALOG,
+  detectProviderFromKey,
+  fetchSarvamProxyStatus,
+  getProvidersForCategory,
   loadLlmConfig,
+  resolveProviderConfig,
   saveLlmConfig,
-  testEnvSarvamConnection,
   testProviderConnection,
 } from '../services/llmRouter.js';
+import { syncDeveloperConfig } from '../services/api.js';
 import {
   IconCheck,
   IconMoon,
@@ -17,85 +22,135 @@ import {
 
 export default function DeveloperConsole({
   user,
+  session,
   theme,
-  sarvamEnvStatus = { proxyAvailable: false, envKeysCount: 0, defaultModel: 'sarvam-105b' },
   onToggleTheme,
   onSignOut,
   onOpenStudentDemo,
   onConfigUpdated,
 }) {
   const [config, setConfig] = useState(() => loadLlmConfig());
-  const [preset, setPreset] = useState('sarvam');
-  const [name, setName] = useState('Primary Sarvam AI');
-  const [endpoint, setEndpoint] = useState(PROVIDER_PRESETS[0].defaultEndpoint);
-  const [model, setModel] = useState(PROVIDER_PRESETS[0].defaultModel);
+  const [activeCategory, setActiveCategory] = useState('chatbot');
+  const [selectedProvider, setSelectedProvider] = useState('auto');
   const [apiKey, setApiKey] = useState('');
   const [testResults, setTestResults] = useState({});
-  const [envTestResult, setEnvTestResult] = useState(null);
-  const [testingEnv, setTestingEnv] = useState(false);
   const [testingId, setTestingId] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [sarvamEnvStatus, setSarvamEnvStatus] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchSarvamProxyStatus().then((st) => {
+      if (active) setSarvamEnvStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentCatMeta = useMemo(
+    () => AI_SERVICE_CATEGORIES.find((c) => c.id === activeCategory) || AI_SERVICE_CATEGORIES[0],
+    [activeCategory]
+  );
+
+  const detectedProviderId = useMemo(
+    () => detectProviderFromKey(apiKey, activeCategory),
+    [apiKey, activeCategory]
+  );
+
+  const effectiveProviderId =
+    selectedProvider !== 'auto'
+      ? selectedProvider
+      : detectedProviderId || currentCatMeta.allowedProviders[0];
+
+  const categoryProviders = useMemo(
+    () => getProvidersForCategory(config, activeCategory),
+    [config, activeCategory]
+  );
+
+  const totalEnabledKeys = (config.providers || []).filter(
+    (p) => p.enabled && p.apiKey?.trim()
+  ).length;
 
   function commitConfig(nextConfig, note = '') {
     const saved = saveLlmConfig(nextConfig);
     setConfig(saved);
     onConfigUpdated?.(saved);
+    syncDeveloperConfig(saved, session);
     if (note) setStatusMsg(note);
   }
 
-  function handlePresetChange(nextPresetId) {
-    setPreset(nextPresetId);
-    const meta = PROVIDER_PRESETS.find((p) => p.id === nextPresetId) || PROVIDER_PRESETS[0];
-    setName(meta.label.split(' (')[0]);
-    setEndpoint(meta.defaultEndpoint);
-    setModel(meta.defaultModel);
+  function handleCategorySwitch(catId) {
+    setActiveCategory(catId);
+    setSelectedProvider('auto');
+    setApiKey('');
+    setStatusMsg('');
   }
 
-  function handleAddProvider(e) {
+  function handleAddKey(e) {
     e.preventDefault();
-    if (!apiKey.trim() || !endpoint.trim() || !model.trim()) {
-      setStatusMsg('Enter provider name, endpoint, model, and API key.');
+    const trimmedKey = apiKey.trim();
+    if (!trimmedKey) {
+      setStatusMsg('Paste an API key to add it to this category.');
       return;
     }
+
+    const chosenId = selectedProvider !== 'auto' ? selectedProvider : detectedProviderId;
+    if (!chosenId) {
+      setStatusMsg('Could not auto-detect provider prefix — pick one from the AI Provider dropdown.');
+      return;
+    }
+
+    const resolved = resolveProviderConfig(chosenId, activeCategory);
     const newEntry = {
-      id: `prov-${Date.now()}`,
-      preset,
-      name: name.trim() || preset,
-      endpoint: endpoint.trim(),
-      model: model.trim(),
-      apiKey: apiKey.trim(),
+      id: `prov-${activeCategory}-${Date.now()}`,
+      category: activeCategory,
+      preset: resolved.preset,
+      name: resolved.name,
+      endpoint: resolved.endpoint,
+      model: resolved.model,
+      apiKey: trimmedKey,
       enabled: true,
       createdAt: new Date().toISOString(),
     };
+
     commitConfig(
       {
         ...config,
         providers: [...(config.providers || []), newEntry],
       },
-      `Added ${newEntry.name} to Sarvam routing chain.`
+      `Added ${newEntry.name} key under ${currentCatMeta.label}.`
     );
     setApiKey('');
+    setSelectedProvider('auto');
   }
 
   function handleToggleProvider(id) {
     const nextProviders = config.providers.map((p) =>
       p.id === id ? { ...p, enabled: !p.enabled } : p
     );
-    commitConfig({ ...config, providers: nextProviders }, 'Updated provider active status.');
+    commitConfig({ ...config, providers: nextProviders }, 'Updated key status.');
   }
 
-  function handleMoveProvider(index, delta) {
-    const target = index + delta;
-    if (target < 0 || target >= config.providers.length) return;
-    const copy = [...config.providers];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(target, 0, moved);
-    commitConfig({ ...config, providers: copy }, 'Updated Priority #1 -> #2 routing order.');
+  function handleMoveProvider(catIndex, delta) {
+    const targetCatIndex = catIndex + delta;
+    if (targetCatIndex < 0 || targetCatIndex >= categoryProviders.length) return;
+    const itemA = categoryProviders[catIndex];
+    const itemB = categoryProviders[targetCatIndex];
+    const nextProviders = [...config.providers];
+    const idxA = nextProviders.findIndex((p) => p.id === itemA.id);
+    const idxB = nextProviders.findIndex((p) => p.id === itemB.id);
+    if (idxA === -1 || idxB === -1) return;
+    [nextProviders[idxA], nextProviders[idxB]] = [nextProviders[idxB], nextProviders[idxA]];
+    commitConfig(
+      { ...config, providers: nextProviders },
+      `Updated priority order for ${currentCatMeta.label}.`
+    );
   }
 
   function handleDeleteProvider(id) {
     const nextProviders = config.providers.filter((p) => p.id !== id);
-    commitConfig({ ...config, providers: nextProviders }, 'Removed provider configuration.');
+    commitConfig({ ...config, providers: nextProviders }, 'Removed API key.');
   }
 
   async function handleTestProvider(provider) {
@@ -105,23 +160,13 @@ export default function DeveloperConsole({
     setTestingId('');
   }
 
-  async function handleTestEnvSarvam() {
-    setTestingEnv(true);
-    const result = await testEnvSarvamConnection(sarvamEnvStatus.defaultModel || 'sarvam-105b');
-    setEnvTestResult(result);
-    setTestingEnv(false);
-  }
-
-  const enabledCount = (config.providers || []).filter((p) => p.enabled && p.apiKey?.trim()).length;
-  const envCount = Number(sarvamEnvStatus?.envKeysCount || 0);
-
   return (
     <div className="role-portal-shell">
       <header className="mindly-navbar">
         <div className="mindly-brand">
           <span className="brand-dot" aria-hidden="true" />
           <span className="brand-word">collect-life°</span>
-          <span className="role-badge-pill">Developer Console (Local)</span>
+          <span className="role-badge-pill">Developer Console</span>
         </div>
         <div className="role-header-actions">
           <button
@@ -145,61 +190,53 @@ export default function DeveloperConsole({
       <main className="role-portal-main">
         <section className="role-hero-card">
           <div>
-            <span className="eyebrow">Sarvam AI Local Router · Zero AWS</span>
-            <h1>Sarvam AI Key &amp; Fallback Console</h1>
+            <span className="eyebrow">API-Key-Only Auto Router · Zero Manual URLs or Models</span>
+            <h1>AI API Keys by Category</h1>
             <p className="muted">
-              Signed in as <strong>{user?.email}</strong>. Route the AI Study Guide (⌘J) through{' '}
-              <strong>Sarvam AI</strong> keys configured in <code>.env</code> (proxied via{' '}
-              <code>/api/sarvam/chat</code>) and/or UI-managed keys stored in{' '}
-              <code>localStorage</code>: UI Priority #1 &rarr; #2 &rarr; <code>.env</code> Sarvam
-              key(s) &rarr; Local Rule Engine.
+              Signed in as <strong>{user?.email}</strong>. Pick an AI category and paste only the API key — endpoints and optimal models are routed automatically, stored strictly in browser <code>localStorage</code> with automatic zero-cost fallbacks.
             </p>
           </div>
           <div className="router-status-box">
-            <span className="small muted">Active Route Chain</span>
+            <span className="small muted">Active Keys Across App</span>
             <strong>
-              {enabledCount > 0 || envCount > 0
-                ? `${enabledCount} UI Key(s) + ${envCount} .env Sarvam Key(s)`
-                : 'Fast Local Rule Engine (Offline)'}
+              {totalEnabledKeys > 0
+                ? `${totalEnabledKeys} Browser Key(s)`
+                : sarvamEnvStatus?.envKeysCount > 0
+                  ? `Sarvam .env Proxy (${sarvamEnvStatus.envKeysCount} key)`
+                  : '0 Keys · 100% Free Local Engines Active'}
             </strong>
+            {sarvamEnvStatus?.proxyAvailable && sarvamEnvStatus?.envKeysCount > 0 && (
+              <span className="small muted" style={{ display: 'block', marginTop: 4 }}>
+                Sarvam V2 Chat, Bulbul v4/v3 TTS &amp; Saaras v4 STT proxy ready locally.
+              </span>
+            )}
           </div>
         </section>
 
-        <section className="portal-panel" style={{ marginBottom: 16 }}>
-          <div className="panel-head-row">
-            <div>
-              <h2>Server-Side <code>.env</code> Sarvam Status</h2>
-              <p className="muted small">
-                {envCount > 0
-                  ? `${envCount} Sarvam API key(s) detected in .env (${sarvamEnvStatus.defaultModel}). Secret keys never enter browser JS.`
-                  : 'No SARVAM_API_KEY found in .env yet. Paste SARVAM_API_KEY=... in collect-life-local/.env and restart Vite, or add keys below.'}
-              </p>
-            </div>
-            {envCount > 0 && (
+        {/* AI Service Category Tabs */}
+        <div className="dev-cat-tabs" role="tablist" aria-label="AI key categories">
+          {AI_SERVICE_CATEGORIES.map((cat) => {
+            const count = getProvidersForCategory(config, cat.id).filter(
+              (p) => p.enabled && p.apiKey?.trim()
+            ).length;
+            const isActive = cat.id === activeCategory;
+            return (
               <button
+                key={cat.id}
                 type="button"
-                className="secondary-btn small"
-                disabled={testingEnv}
-                onClick={handleTestEnvSarvam}
+                role="tab"
+                aria-selected={isActive}
+                className={`dev-cat-tab ${isActive ? 'is-active' : ''}`}
+                onClick={() => handleCategorySwitch(cat.id)}
               >
-                {testingEnv ? 'Testing .env...' : 'Test .env Sarvam Key'}
+                <span>{cat.shortLabel}</span>
+                <span className={`dev-cat-count mono-num ${count > 0 ? 'has-keys' : ''}`}>
+                  {count}
+                </span>
               </button>
-            )}
-          </div>
-          {envTestResult && (
-            <div style={{ marginTop: 10 }}>
-              <span className={`test-result-pill ${envTestResult.ok ? 'is-ok' : 'is-fail'}`}>
-                {envTestResult.ok ? (
-                  <>
-                    <IconCheck size={13} /> Connected ({envTestResult.latencyMs}ms): "{envTestResult.reply}"
-                  </>
-                ) : (
-                  envTestResult.error
-                )}
-              </span>
-            </div>
-          )}
-        </section>
+            );
+          })}
+        </div>
 
         {statusMsg && (
           <div className="banner-note" role="status">
@@ -209,67 +246,58 @@ export default function DeveloperConsole({
 
         <div className="role-two-col">
           <section className="portal-panel">
-            <h2>Add Sarvam / Custom AI Key</h2>
-            <p className="muted small">
-              Sarvam requests route through Vite&apos;s local proxy when running on localhost to prevent browser CORS issues.
-            </p>
-            <form onSubmit={handleAddProvider} className="ob-form-grid" style={{ marginTop: 14 }}>
-              <label className="ob-label">
-                <span>Provider Preset</span>
-                <select value={preset} onChange={(e) => handlePresetChange(e.target.value)}>
-                  {PROVIDER_PRESETS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.label}
+            <h2>{currentCatMeta.label}</h2>
+            <p className="muted small">{currentCatMeta.description}</p>
+
+            <form onSubmit={handleAddKey} className="ob-form-grid" style={{ marginTop: 14 }}>
+              <label className="ob-label ob-span-2">
+                <span>AI Provider (Auto-Detected from Key)</span>
+                <select
+                  value={selectedProvider}
+                  onChange={(e) => setSelectedProvider(e.target.value)}
+                >
+                  <option value="auto">
+                    Auto-Detect from API Key (Recommended)
+                  </option>
+                  {currentCatMeta.allowedProviders.map((provId) => (
+                    <option key={provId} value={provId}>
+                      {PROVIDER_CATALOG[provId]?.label || provId}
                     </option>
                   ))}
                 </select>
               </label>
 
-              <label className="ob-label">
-                <span>Display Label</span>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Primary Sarvam AI"
-                />
-              </label>
-
               <label className="ob-label ob-span-2">
-                <span>Endpoint URL</span>
-                <input
-                  type="url"
-                  value={endpoint}
-                  onChange={(e) => setEndpoint(e.target.value)}
-                  required
-                />
-              </label>
-
-              <label className="ob-label">
-                <span>Model ID</span>
-                <input
-                  type="text"
-                  value={model}
-                  onChange={(e) => setModel(e.target.value)}
-                  placeholder="sarvam-105b"
-                  required
-                />
-              </label>
-
-              <label className="ob-label">
-                <span>API Key (Stored Locally Only)</span>
+                <span>API Key (Stored Locally Only — Never Hardcoded)</span>
                 <input
                   type="password"
                   value={apiKey}
                   onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="Paste Sarvam API key..."
+                  placeholder="Paste API key only (endpoints & models configured automatically)..."
+                  autoComplete="off"
                   required
                 />
               </label>
 
+              {apiKey.trim() && (
+                <div className="ob-span-2 dev-detect-row">
+                  <span
+                    className={`dev-detect-pill ${
+                      selectedProvider !== 'auto' || detectedProviderId ? 'is-detected' : 'is-warn'
+                    }`}
+                  >
+                    {selectedProvider !== 'auto'
+                      ? `Routing via ${PROVIDER_CATALOG[effectiveProviderId]?.label || effectiveProviderId}`
+                      : detectedProviderId
+                        ? `Auto-detected: ${PROVIDER_CATALOG[detectedProviderId]?.label || detectedProviderId}`
+                        : 'Prefix not recognized — pick a provider above'}
+                  </span>
+                </div>
+              )}
+
               <div className="ob-span-2">
                 <button type="submit" className="primary-btn">
-                  <IconPlus size={15} /> Add Key to Router
+                  <IconPlus size={15} /> Add Key to {currentCatMeta.shortLabel}
                 </button>
               </div>
             </form>
@@ -277,34 +305,20 @@ export default function DeveloperConsole({
 
           <section className="portal-panel">
             <div className="panel-head-row">
-              <h2>Routing Fallback Order</h2>
-              <label className="switch-inline small">
-                <input
-                  type="checkbox"
-                  checked={config.enableLocalFallback !== false}
-                  onChange={(e) =>
-                    commitConfig(
-                      { ...config, enableLocalFallback: e.target.checked },
-                      'Updated Local Rule Engine fallback preference.'
-                    )
-                  }
-                />
-                <span>Local Rule Engine safety fallback</span>
-              </label>
+              <h2>Routing Order ({categoryProviders.length})</h2>
+              <span className="muted small">Fallback: {currentCatMeta.fallbackLabel}</span>
             </div>
 
-            {(config.providers || []).length === 0 ? (
+            {categoryProviders.length === 0 ? (
               <div className="empty-state compact-empty" style={{ marginTop: 14 }}>
-                <p>No browser-stored keys added yet.</p>
+                <p>No API keys added for {currentCatMeta.label} yet.</p>
                 <span className="muted small">
-                  {envCount > 0
-                    ? `Currently using ${envCount} Sarvam key(s) from .env, with Local Rule Engine fallback.`
-                    : 'AI Study Guide (⌘J) runs locally via our deterministic NLP rule engine until a Sarvam key is added.'}
+                  Using <strong>{currentCatMeta.fallbackLabel}</strong> until you paste a key on the left.
                 </span>
               </div>
             ) : (
               <div className="provider-list">
-                {config.providers.map((prov, index) => {
+                {categoryProviders.map((prov, index) => {
                   const test = testResults[prov.id];
                   const maskedKey = prov.apiKey
                     ? `${prov.apiKey.slice(0, 4)}••••${prov.apiKey.slice(-4)}`
@@ -316,11 +330,8 @@ export default function DeveloperConsole({
                     >
                       <div className="provider-card-top">
                         <div>
-                          <span className="priority-badge">
-                            Priority #{index + 1}
-                          </span>
+                          <span className="priority-badge">Priority #{index + 1}</span>
                           <strong>{prov.name}</strong>
-                          <span className="muted small"> · {prov.model}</span>
                         </div>
                         <div className="provider-controls">
                           <button
@@ -334,7 +345,7 @@ export default function DeveloperConsole({
                           <button
                             type="button"
                             className="text-btn small"
-                            disabled={index === config.providers.length - 1}
+                            disabled={index === categoryProviders.length - 1}
                             onClick={() => handleMoveProvider(index, 1)}
                           >
                             Down
@@ -350,7 +361,7 @@ export default function DeveloperConsole({
                             type="button"
                             className="text-btn small danger-text"
                             onClick={() => handleDeleteProvider(prov.id)}
-                            aria-label="Remove provider"
+                            aria-label={`Remove ${prov.name} key`}
                           >
                             <IconTrash size={14} />
                           </button>
@@ -358,8 +369,8 @@ export default function DeveloperConsole({
                       </div>
 
                       <div className="provider-meta-row">
-                        <code>{prov.endpoint}</code>
-                        <span className="muted small">Key: {maskedKey}</span>
+                        <span className="muted small">Key: <code>{maskedKey}</code></span>
+                        <span className="priority-badge">{currentCatMeta.shortLabel}</span>
                       </div>
 
                       <div className="provider-test-row">
@@ -375,7 +386,7 @@ export default function DeveloperConsole({
                           <span className={`test-result-pill ${test.ok ? 'is-ok' : 'is-fail'}`}>
                             {test.ok ? (
                               <>
-                                <IconCheck size={13} /> Connected ({test.latencyMs}ms): "{test.reply}"
+                                <IconCheck size={13} /> Connected ({test.latencyMs}ms): {test.reply}
                               </>
                             ) : (
                               test.error

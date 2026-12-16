@@ -1,7 +1,8 @@
 import { DOCUMENT_READINESS_ITEMS } from '../config/challengeCategories.js';
 
 /**
- * Local browser storage layer for offline/local execution (localhost:5173).
+ * Graceful localStorage fallback layer for offline/local execution (localhost:5173)
+ * and fast session caching alongside Amazon Cognito + DynamoDB.
  */
 
 const USERS_KEY = 'collect_life_users_v2';
@@ -200,18 +201,23 @@ export function createDefaultUserRecord({
       trackedInterests: [],
       currentNeeds: [],
       skillGaps: [],
+      potentialSignals: [],
+      strengthAreas: [],
+      targetRoles: [],
       preferredKind: '',
       preferredField: '',
       urgencyFocus: false,
+      conversationCount: 0,
       lastChatUpdatedAt: '',
     },
     chatMessages: [
       {
         id: 'welcome-msg',
         role: 'assistant',
-        text: 'Hi! Tell me what you want to target or learn (e.g., "free NPTEL DSA courses", "paid AWS internships", or "UI/UX contests closing soon") — I will rank your opportunities right away.',
+        text: 'Hi! I am your **collect-life AI Companion & Voice Agent**. Chat naturally about what excites you, what you have built, or your goals — I continuously track your **interests, strengths & potential** to tune your recommendations live. You can also ask me to do quick tasks like *"add a todo to finish AWS lab tomorrow"*, *"switch to dark mode"*, or *"open scholarships"*.',
         timestamp: new Date().toISOString(),
         recommendations: [],
+        actions: [],
       },
     ],
     settings: {
@@ -228,7 +234,7 @@ export function createDefaultUserRecord({
 }
 
 /**
- * Ensures locally cached user records gain new schema fields and clean placeholder strings.
+ * Ensures cached or DynamoDB records gain new schema fields and clean placeholder strings.
  */
 export function normalizeUserRecord(record) {
   if (!record || !record.userId) return null;
@@ -303,6 +309,13 @@ export function normalizeUserRecord(record) {
     chatState: {
       ...defaults.chatState,
       ...(record.chatState || {}),
+      trackedInterests: Array.isArray(record.chatState?.trackedInterests) ? record.chatState.trackedInterests : [],
+      currentNeeds: Array.isArray(record.chatState?.currentNeeds) ? record.chatState.currentNeeds : [],
+      skillGaps: Array.isArray(record.chatState?.skillGaps) ? record.chatState.skillGaps : [],
+      potentialSignals: Array.isArray(record.chatState?.potentialSignals) ? record.chatState.potentialSignals : [],
+      strengthAreas: Array.isArray(record.chatState?.strengthAreas) ? record.chatState.strengthAreas : [],
+      targetRoles: Array.isArray(record.chatState?.targetRoles) ? record.chatState.targetRoles : [],
+      conversationCount: Number(record.chatState?.conversationCount || 0),
     },
     chatMessages:
       Array.isArray(record.chatMessages) && record.chatMessages.length > 0
