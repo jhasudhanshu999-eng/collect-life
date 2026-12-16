@@ -424,11 +424,19 @@ export async function routeChatCompletion({
     }
   }
 
-  if (Number(envStatus?.envKeysCount || 0) > 0) {
+  let resolvedEnvStatus = envStatus;
+  if (
+    (!resolvedEnvStatus || Number(resolvedEnvStatus.envKeysCount || 0) === 0) &&
+    typeof window !== 'undefined'
+  ) {
+    resolvedEnvStatus = await fetchSarvamEnvStatus();
+  }
+
+  if (Number(resolvedEnvStatus?.envKeysCount || 0) > 0) {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timeoutId = controller ? setTimeout(() => controller.abort(), 16000) : null;
     try {
-      const model = envStatus?.defaultModel || 'sarvam-105b';
+      const model = resolvedEnvStatus?.defaultModel || 'sarvam-105b';
       const res = await callSarvamViaProxyOrDirect({
         apiKey: '',
         model,

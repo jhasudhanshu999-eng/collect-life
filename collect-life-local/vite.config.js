@@ -1,11 +1,14 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SARVAM_DEFAULT_ENDPOINT = 'https://api.sarvam.ai/v2/chat/completions';
 const SARVAM_DEFAULT_MODEL = 'sarvam-105b';
 
 function parseSarvamEnv(mode) {
-  const env = loadEnv(mode, process.cwd(), '');
+  const env = loadEnv(mode, CONFIG_DIR, '');
   const listRaw = [env.SARVAM_API_KEYS || '', env.SARVAM_API_KEY || '']
     .join(',')
     .split(/[\r\n,]+/)

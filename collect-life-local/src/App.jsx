@@ -654,7 +654,14 @@ export default function App() {
       points: auditPoints,
     };
 
-    const providerSummary = getActiveProviderSummary(llmConfig, sarvamEnvStatus);
+    const activeEnvStatus = sarvamEnvStatus.proxyAvailable
+      ? sarvamEnvStatus
+      : await fetchSarvamEnvStatus();
+    if (activeEnvStatus.proxyAvailable && !sarvamEnvStatus.proxyAvailable) {
+      setSarvamEnvStatus(activeEnvStatus);
+    }
+
+    const providerSummary = getActiveProviderSummary(llmConfig, activeEnvStatus);
     if (providerSummary.mode !== 'local') {
       try {
         const messages = buildAuditMessages({
@@ -667,7 +674,7 @@ export default function App() {
           messages,
           maxTokens: 340,
           configOverride: llmConfig,
-          envStatus: sarvamEnvStatus,
+          envStatus: activeEnvStatus,
         });
         if (!routed.usedFallback && routed.text) {
           audit = {
@@ -704,7 +711,13 @@ export default function App() {
 
     const currentConfig = loadLlmConfig();
     setLlmConfig(currentConfig);
-    const providerSummary = getActiveProviderSummary(currentConfig, sarvamEnvStatus);
+    const activeEnvStatus = sarvamEnvStatus.proxyAvailable
+      ? sarvamEnvStatus
+      : await fetchSarvamEnvStatus();
+    if (activeEnvStatus.proxyAvailable && !sarvamEnvStatus.proxyAvailable) {
+      setSarvamEnvStatus(activeEnvStatus);
+    }
+    const providerSummary = getActiveProviderSummary(currentConfig, activeEnvStatus);
 
     let assistantReplyText = '';
     let nextChatSignals = null;
@@ -724,7 +737,7 @@ export default function App() {
           messages,
           maxTokens: 420,
           configOverride: currentConfig,
-          envStatus: sarvamEnvStatus,
+          envStatus: activeEnvStatus,
         });
 
         if (!routed.usedFallback && routed.text) {
