@@ -7,8 +7,11 @@ import {
 import { IconCheck, IconPlus, IconTrash, IconX } from './Icons.jsx';
 
 const SARVAM_MODELS = [
-  { id: 'sarvam-105b', label: 'sarvam-105b (Recommended)' },
-  { id: 'sarvam-105b-conversations', label: 'sarvam-105b-conversations' },
+  { id: 'sarvam-105b', label: 'sarvam-105b (Recommended Flagship)' },
+  { id: 'sarvam-105b-conversations', label: 'sarvam-105b-conversations (Voice Agent)' },
+  { id: 'glm5.3-flash', label: 'glm5.3-flash (Fast)' },
+  { id: 'gemma4', label: 'gemma4 (Balanced)' },
+  { id: 'deepseekv4.1-flash-1017', label: 'deepseekv4.1-flash-1017 (Coding)' },
 ];
 
 /**

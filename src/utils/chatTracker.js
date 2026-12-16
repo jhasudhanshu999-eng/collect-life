@@ -1,14 +1,16 @@
 /**
- * Lightweight, zero-cost local NLP/intent & interest extractor for the AI Guide side-panel.
- * Tracks evolving interests, skill gaps, opportunity types, and urgency,
- * and live re-ranks Scholarships, Events, Job Vacancies, and Free Skill Courses.
+ * Lightweight, zero-cost NLP/intent, potential & interest extractor for collect-life AI Studio & Guide.
+ * Continuously tracks evolving interests, potential traits, strengths, target roles, skill gaps,
+ * opportunity needs, and safe web-app agent actions — tuning recommendations live.
  */
 
+import { detectAgentActionFromText, sanitizeAgentAction } from './agentActions.js';
+
 const INTEREST_RULES = [
-  { pattern: /\b(cloud|aws|serverless|lambda|devops|docker)\b/i, tag: 'Cloud & AWS', field: 'coding-programming' },
-  { pattern: /\b(ai|ml|machine learning|llm|genai|data science)\b/i, tag: 'AI & ML', field: 'coding-programming' },
-  { pattern: /\b(react|frontend|full[- ]?stack|web dev|javascript|node|html|css)\b/i, tag: 'Full-Stack Web', field: 'coding-programming' },
-  { pattern: /\b(dsa|competitive|algorithms|icpc|codeforces|coding contest|cs50)\b/i, tag: 'Competitive Coding', field: 'coding-programming' },
+  { pattern: /\b(cloud|aws|serverless|lambda|devops|docker|kubernetes)\b/i, tag: 'Cloud & AWS', field: 'coding-programming' },
+  { pattern: /\b(ai|ml|machine learning|llm|genai|deep learning|data science)\b/i, tag: 'AI & ML', field: 'coding-programming' },
+  { pattern: /\b(react|frontend|full[- ]?stack|web dev|javascript|typescript|node|html|css)\b/i, tag: 'Full-Stack Web', field: 'coding-programming' },
+  { pattern: /\b(dsa|competitive|algorithms|icpc|codeforces|leetcode|coding contest|cs50)\b/i, tag: 'Competitive Coding', field: 'coding-programming' },
   { pattern: /\b(python)\b/i, tag: 'Python', field: 'coding-programming' },
   { pattern: /\b(hackathon|sih|buildathon|coding)\b/i, tag: 'Hackathons', field: 'coding-programming' },
   { pattern: /\b(ui\/?ux|figma|product design|design system|typography)\b/i, tag: 'UI/UX Design', field: 'art-craft' },
@@ -34,12 +36,65 @@ const NEED_RULES = [
   { pattern: /\b(beginner|first time|team)\b/i, need: 'Team / Student Friendly' },
 ];
 
-const SKILL_GAP_PATTERNS = [
-  /(?:learn|improve|master|study|practice|brush up on|course on|courses for|weak in)\s+([a-zA-Z0-9+.#/\- ]{2,28})/i,
+const POTENTIAL_RULES = [
+  {
+    pattern: /\b(built|building|shipped|deploy(?:ed|ing)?|app|full[- ]?stack|serverless|api|project|prototype)\b/i,
+    trait: 'Systems Builder',
+  },
+  {
+    pattern: /\b(research|paper|publish|dataset|benchmark|experiment|physics|math|thesis|model)\b/i,
+    trait: 'Research Aptitude',
+  },
+  {
+    pattern: /\b(lead|leading|captain|organize|club|mentor|pitch|founder|community|team lead)\b/i,
+    trait: 'Leadership & Initiative',
+  },
+  {
+    pattern: /\b(figma|ux|user flow|design|wireframe|storytelling|brand|illustration|sketch)\b/i,
+    trait: 'Product & Design Thinking',
+  },
+  {
+    pattern: /\b(dsa|leetcode|codeforces|icpc|olympiad|algorithm|debug|optimi[sz]e|solve)\b/i,
+    trait: 'Analytical Problem Solver',
+  },
+  {
+    pattern: /\b(hardware|pcb|robot|drone|arduino|esp32|stm32|verilog|fpga|circuit|sensor)\b/i,
+    trait: 'Hardware & Deep-Tech',
+  },
+  {
+    pattern: /\b(case study|market|finance|valuation|strategy|consult|roi|pitch deck)\b/i,
+    trait: 'Business & Strategy Acumen',
+  },
 ];
 
+const TARGET_ROLE_RULES = [
+  { pattern: /\b(sde|software engineer|backend|frontend|full[- ]?stack|developer)\b/i, role: 'Software Engineer / SDE' },
+  { pattern: /\b(cloud engineer|devops|serverless|aws intern|sre)\b/i, role: 'Cloud / DevOps Engineer' },
+  { pattern: /\b(ai engineer|ml engineer|data scientist|genai|llm)\b/i, role: 'AI / ML Engineer' },
+  { pattern: /\b(ui\/?ux|product designer|graphic designer|illustrator)\b/i, role: 'UI/UX & Product Designer' },
+  { pattern: /\b(product manager|analyst|consulting|business analyst)\b/i, role: 'Product / Business Analyst' },
+  { pattern: /\b(embedded|robotics|vlsi|hardware|core engineer)\b/i, role: 'Core / Embedded Engineer' },
+  { pattern: /\b(research intern|phd|fellowship)\b/i, role: 'Research Intern / Fellow' },
+];
+
+const SKILL_GAP_PATTERNS = [
+  /(?:learn|improve|master|study|practice|brush up on|course on|courses for|weak in|struggling with)\s+([a-zA-Z0-9+.#/\- ]{2,28})/i,
+];
+
+const STRENGTH_PATTERNS = [
+  /(?:good at|strong in|experienced (?:in|with)|love working on|confident in|won|skilled in)\s+([a-zA-Z0-9+.#/\- ]{2,28})/i,
+];
+
+function cleanExtractedPhrase(raw) {
+  return String(raw || '')
+    .replace(/\b(from|on|in|for|with|and|free|nptel|coursera|closing|soon|because|that|so|to)\b.*$/i, '')
+    .replace(/[.,!?]+$/, '')
+    .trim();
+}
+
 /**
- * Extracts structured signals from a user message and merges them with existing chat state.
+ * Extracts structured interest, need, skill-gap, potential, strength, and role signals
+ * from a user message and merges them with existing chat state.
  */
 export function extractChatSignals(message, currentChatState = {}) {
   const text = String(message || '').trim();
@@ -52,16 +107,22 @@ export function extractChatSignals(message, currentChatState = {}) {
   const prevSkillGaps = Array.isArray(currentChatState.skillGaps)
     ? currentChatState.skillGaps
     : [];
+  const prevPotential = Array.isArray(currentChatState.potentialSignals)
+    ? currentChatState.potentialSignals
+    : [];
+  const prevStrengths = Array.isArray(currentChatState.strengthAreas)
+    ? currentChatState.strengthAreas
+    : [];
+  const prevRoles = Array.isArray(currentChatState.targetRoles)
+    ? currentChatState.targetRoles
+    : [];
 
   const extractedTags = [];
   let detectedField = currentChatState.preferredField || '';
-
   for (const rule of INTEREST_RULES) {
     if (rule.pattern.test(text)) {
       extractedTags.push(rule.tag);
-      if (!detectedField) {
-        detectedField = rule.field;
-      }
+      if (!detectedField) detectedField = rule.field;
     }
   }
 
@@ -72,16 +133,35 @@ export function extractChatSignals(message, currentChatState = {}) {
     }
   }
 
+  const extractedPotential = [];
+  for (const rule of POTENTIAL_RULES) {
+    if (rule.pattern.test(text)) {
+      extractedPotential.push(rule.trait);
+    }
+  }
+
+  const extractedRoles = [];
+  for (const rule of TARGET_ROLE_RULES) {
+    if (rule.pattern.test(text)) {
+      extractedRoles.push(rule.role);
+    }
+  }
+
   const extractedGaps = [];
   for (const gapRe of SKILL_GAP_PATTERNS) {
     const match = gapRe.exec(text);
     if (match?.[1]) {
-      const cleaned = match[1]
-        .replace(/\b(from|on|in|for|with|free|nptel|coursera|closing|soon)\b.*$/i, '')
-        .trim();
-      if (cleaned.length >= 2) {
-        extractedGaps.push(cleaned);
-      }
+      const cleaned = cleanExtractedPhrase(match[1]);
+      if (cleaned.length >= 2) extractedGaps.push(cleaned);
+    }
+  }
+
+  const extractedStrengths = [];
+  for (const stRe of STRENGTH_PATTERNS) {
+    const match = stRe.exec(text);
+    if (match?.[1]) {
+      const cleaned = cleanExtractedPhrase(match[1]);
+      if (cleaned.length >= 2) extractedStrengths.push(cleaned);
     }
   }
 
@@ -105,26 +185,78 @@ export function extractChatSignals(message, currentChatState = {}) {
   const trackedInterests = Array.from(new Set([...extractedTags, ...prevInterests])).slice(0, 10);
   const currentNeeds = Array.from(new Set([...extractedNeeds, ...prevNeeds])).slice(0, 8);
   const skillGaps = Array.from(new Set([...extractedGaps, ...prevSkillGaps])).slice(0, 6);
+  const potentialSignals = Array.from(new Set([...extractedPotential, ...prevPotential])).slice(0, 8);
+  const strengthAreas = Array.from(new Set([...extractedStrengths, ...prevStrengths])).slice(0, 8);
+  const targetRoles = Array.from(new Set([...extractedRoles, ...prevRoles])).slice(0, 6);
 
   return {
     trackedInterests,
     currentNeeds,
     skillGaps,
+    potentialSignals,
+    strengthAreas,
+    targetRoles,
     preferredKind,
     preferredField: detectedField,
     urgencyFocus,
+    conversationCount: Number(currentChatState.conversationCount || 0) + 1,
     newlyAddedTags: extractedTags,
     newlyAddedNeeds: extractedNeeds,
     newlyAddedGaps: extractedGaps,
+    newlyAddedPotential: extractedPotential,
+    newlyAddedStrengths: extractedStrengths,
+    newlyAddedRoles: extractedRoles,
   };
 }
 
 /**
- * Processes a user chat prompt, updates tracked interests/needs/skill gaps,
- * and generates a concise personalized advisor response across all feeds.
+ * Computes a clean, live summary of how tuned the recommendation algorithm is
+ * based on profile completeness + tracked conversation signals.
+ */
+export function computeStudentPotentialSnapshot(profile = {}, chatState = {}) {
+  const interests = Array.isArray(chatState.trackedInterests) ? chatState.trackedInterests : [];
+  const potential = Array.isArray(chatState.potentialSignals) ? chatState.potentialSignals : [];
+  const strengths = Array.isArray(chatState.strengthAreas) ? chatState.strengthAreas : [];
+  const roles = Array.isArray(chatState.targetRoles) ? chatState.targetRoles : [];
+  const gaps = Array.isArray(chatState.skillGaps) ? chatState.skillGaps : [];
+  const needs = Array.isArray(chatState.currentNeeds) ? chatState.currentNeeds : [];
+
+  const profileSignals =
+    (profile.fullName ? 1 : 0) +
+    (profile.college ? 1 : 0) +
+    (profile.degreeBranch ? 1 : 0) +
+    (Array.isArray(profile.skills) && profile.skills.length > 0 ? 2 : 0) +
+    (Number(profile.cgpa) > 0 || Number(profile.marksPercent) > 0 ? 1 : 0);
+
+  const signalCount =
+    interests.length + potential.length + strengths.length + roles.length + gaps.length + needs.length;
+
+  const tuningScore = Math.min(99, 24 + profileSignals * 6 + Math.min(40, signalCount * 5));
+  const readinessLabel =
+    tuningScore >= 85
+      ? 'Deeply Tuned'
+      : tuningScore >= 60
+        ? 'Actively Adapting'
+        : 'Warming Up';
+
+  const topTrait = potential[0] || (interests[0] ? `${interests[0]} Explorer` : 'Discovering Potential');
+
+  return {
+    tuningScore,
+    signalCount,
+    readinessLabel,
+    topTrait,
+    topRoles: roles.slice(0, 2),
+  };
+}
+
+/**
+ * Processes a user chat prompt locally, detects optional safe agent action,
+ * updates tracked interests/potential/needs/skill gaps, and generates a tailored reply.
  */
 export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {}, profile = {} }) {
   const updatedSignals = extractChatSignals(message, currentChatState);
+  const detectedAction = detectAgentActionFromText(message);
   const firstName = profile?.fullName ? profile.fullName.split(' ')[0] : 'there';
 
   let pool = rankedFeeds.forYou || [];
@@ -138,7 +270,6 @@ export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {
     pool = rankedFeeds.courses || [];
   }
 
-  // Pick top 2 from primary pool + 1 top free course if primary wasn't already courses
   const primaryMatches = pool.slice(0, 3);
   const courseSuggestion =
     updatedSignals.preferredKind !== 'course' && (rankedFeeds.courses || []).length > 0
@@ -151,7 +282,16 @@ export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {
 
   const signalSummaryParts = [];
   if (updatedSignals.newlyAddedTags.length > 0) {
-    signalSummaryParts.push(`tracked interests (${updatedSignals.newlyAddedTags.join(', ')})`);
+    signalSummaryParts.push(`interests (${updatedSignals.newlyAddedTags.join(', ')})`);
+  }
+  if (updatedSignals.newlyAddedPotential.length > 0) {
+    signalSummaryParts.push(`potential (${updatedSignals.newlyAddedPotential.join(', ')})`);
+  }
+  if (updatedSignals.newlyAddedStrengths.length > 0) {
+    signalSummaryParts.push(`strengths (${updatedSignals.newlyAddedStrengths.join(', ')})`);
+  }
+  if (updatedSignals.newlyAddedRoles.length > 0) {
+    signalSummaryParts.push(`target roles (${updatedSignals.newlyAddedRoles.join(', ')})`);
   }
   if (updatedSignals.newlyAddedGaps.length > 0) {
     signalSummaryParts.push(`skill goals (${updatedSignals.newlyAddedGaps.join(', ')})`);
@@ -164,14 +304,16 @@ export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {
   }
 
   let replyText = '';
-  if (signalSummaryParts.length > 0) {
-    replyText = `Got it, ${firstName}! Updated from your preferences with ${signalSummaryParts.join(' and ')} — Scholarships, Events, Vacancies, and Free Courses are sorted for you.`;
+  if (detectedAction && signalSummaryParts.length === 0) {
+    replyText = `Done, ${firstName}! I executed that right away in the app. Keep chatting about your projects, goals, or skills so I can keep sharpening your recommendations.`;
+  } else if (signalSummaryParts.length > 0) {
+    replyText = `Got it, ${firstName}! Updated from your preferences with **${signalSummaryParts.join(' · ')}** — your **Recommended for You** feed is now tuned.`;
   } else if (/reset|clear/i.test(message)) {
-    replyText = 'You can clear your tracked signals anytime in Settings → Reset Chat Memory. Tell me any skill to learn, hackathon, job role, or scholarship need!';
+    replyText = 'You can clear your tracked signals anytime with **New Chat** or **Settings → Reset Chat Memory**. Tell me any project you built, skill to learn, or opportunity you want!';
   } else if (/document|cert|bonafide|income/i.test(message)) {
-    replyText = `Make sure your core documents (College ID, Income Certificate, Bonafide, Resume, Portfolio) are checked off in Credentials & Docs so your Scholarship Readiness bar stays green, ${firstName}.`;
+    replyText = `Make sure your core documents (College ID, Income Certificate, Bonafide, Resume, Portfolio) are verified inside **Credentials & Docs** so your Scholarship Readiness stays green, ${firstName}.`;
   } else {
-    replyText = `I refreshed your personalized feed, ${firstName}. Try asking for "free NPTEL DSA courses", "paid AWS summer internships", "UI/UX contests closing soon", or "low-income scholarships".`;
+    replyText = `I refreshed your personalized feed, ${firstName}. Tell me about what you are building, your strengths, or say commands like **"add a todo to practice DSA tomorrow"**, **"open scholarships"**, or **"switch to dark mode"**.`;
   }
 
   return {
@@ -179,11 +321,16 @@ export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {
       trackedInterests: updatedSignals.trackedInterests,
       currentNeeds: updatedSignals.currentNeeds,
       skillGaps: updatedSignals.skillGaps,
+      potentialSignals: updatedSignals.potentialSignals,
+      strengthAreas: updatedSignals.strengthAreas,
+      targetRoles: updatedSignals.targetRoles,
       preferredKind: updatedSignals.preferredKind,
       preferredField: updatedSignals.preferredField,
       urgencyFocus: updatedSignals.urgencyFocus,
+      conversationCount: updatedSignals.conversationCount,
     },
     replyText,
+    detectedAction,
     recommendations: combinedRecs.map((item) => ({
       id: item.id,
       itemType: item.itemType,
@@ -195,13 +342,17 @@ export function runChatAdvisor({ message, currentChatState = {}, rankedFeeds = {
       updatedSignals.newlyAddedTags.length > 0 ||
       updatedSignals.newlyAddedNeeds.length > 0 ||
       updatedSignals.newlyAddedGaps.length > 0 ||
+      updatedSignals.newlyAddedPotential.length > 0 ||
+      updatedSignals.newlyAddedStrengths.length > 0 ||
+      updatedSignals.newlyAddedRoles.length > 0 ||
       updatedSignals.preferredKind !== (currentChatState.preferredKind || '') ||
       updatedSignals.urgencyFocus !== Boolean(currentChatState.urgencyFocus),
   };
 }
 
 /**
- * Formats compact chat prompt messages for external LLM providers configured in Developer Console.
+ * Formats chat prompt messages for Sarvam AI / external LLM providers.
+ * Instructs the model to act as a warm, perceptive companion + safe web-app agent.
  */
 export function buildAdvisorMessages({
   userMessage,
@@ -220,21 +371,28 @@ export function buildAdvisorMessages({
   }));
 
   const systemPrompt = [
-    'You are the collect-life AI Study & Opportunity Guide for Indian students.',
-    'Give concise, practical, encouraging advice (under 110 words) referencing exact matching opportunities when relevant.',
+    'You are collect-life AI — a warm, sharp, ChatGPT/Gemini-style student mentor, career companion, and in-app voice agent for Indian students.',
+    'Keep responses concise (under 130 words), conversational, practical, and easy to read aloud. You can answer general study/career/hackathon questions too.',
+    'Continuously notice the student’s evolving interests, hidden potential traits, strengths, target roles, and skill gaps.',
     'Student context:',
-    `- Name: ${profile.fullName || 'Student'}, Degree/Branch: ${profile.degree || ''} ${profile.branch || ''}, Year: ${profile.yearOfStudy || ''}`,
-    `- Location: ${[profile.city, profile.state].filter(Boolean).join(', ') || 'India'}, College: ${profile.college || 'Not specified'}`,
-    `- Skills: ${(profile.skills || []).join(', ') || 'General'}, Goals: ${profile.careerGoals || 'Career & scholarships'}`,
+    `- Name: ${profile.fullName || 'Student'}, Degree/Branch: ${profile.degreeBranch || `${profile.degree || ''} ${profile.branch || ''}`.trim() || 'Student'}, Year: ${profile.yearSemester || ''}`,
+    `- Location: ${[profile.district || profile.city, profile.state].filter(Boolean).join(', ') || 'India'}, College: ${profile.collegeName || profile.college || 'Not specified'}`,
+    `- Skills: ${(profile.skills || []).join(', ') || 'General'}, Goals: ${(Array.isArray(profile.careerGoals) ? profile.careerGoals.join(', ') : profile.careerGoals) || 'Career & scholarships'}`,
     `- Tracked interests: ${(chatState.trackedInterests || []).join(', ') || 'None yet'}`,
+    `- Tracked potential: ${(chatState.potentialSignals || []).join(', ') || 'Discovering'}`,
+    `- Tracked strengths: ${(chatState.strengthAreas || []).join(', ') || 'None yet'}`,
     `- Top matched feed items JSON: ${JSON.stringify(topCandidates)}`,
-    'At the very end, optionally append <signals>{"interests":[],"needs":[],"skillGaps":[],"recommendedIds":[]}</signals> containing any newly discovered student interests or matching item IDs.',
+    'At the very end, optionally append:',
+    '<signals>{"interests":[],"needs":[],"skillGaps":[],"potential":[],"strengths":[],"targetRoles":[],"recommendedIds":[]}</signals>',
+    'And ONLY if the user explicitly asks to perform an app action, append ONE safe action tag:',
+    '<action>{"type":"navigate|search|reset_search|toggle_theme|add_todo|open_item|bookmark_top|run_audit|scroll_feed|open_readiness","params":{}}</action>',
+    'Valid pages for navigate: dashboard, scholarships, challenges, vacancies, courses, saves, todos, profile.',
   ].join('\n');
 
   const recentHistory = (Array.isArray(history) ? history : [])
-    .slice(-6)
+    .slice(-8)
     .filter((m) => m && (m.role === 'user' || m.role === 'assistant') && m.text)
-    .map((m) => ({ role: m.role, content: String(m.text).slice(0, 600) }));
+    .map((m) => ({ role: m.role, content: String(m.text).slice(0, 700) }));
 
   return [
     { role: 'system', content: systemPrompt },
@@ -244,8 +402,9 @@ export function buildAdvisorMessages({
 }
 
 /**
- * Parses a custom LLM provider reply, strips optional <signals> JSON, merges tracked interests,
- * and attaches up to 3 relevant clickable recommendations from rankedFeeds.
+ * Parses a Sarvam / custom LLM reply, strips optional <signals> & <action> tags,
+ * merges tracked interests & potential traits, validates any safe UI action,
+ * and attaches up to 3 clickable recommendations from rankedFeeds.
  */
 export function parseAdvisorLlmResponse({
   rawText,
@@ -255,6 +414,7 @@ export function parseAdvisorLlmResponse({
 }) {
   let cleanText = String(rawText || '').trim();
   let parsedSignals = {};
+  let llmAction = null;
 
   const sigMatch = /<signals>([\s\S]*?)<\/signals>/i.exec(cleanText);
   if (sigMatch?.[1]) {
@@ -269,25 +429,38 @@ export function parseAdvisorLlmResponse({
     }
   }
 
+  const actionMatch = /<action>([\s\S]*?)<\/action>/i.exec(cleanText);
+  if (actionMatch?.[1]) {
+    cleanText = cleanText.replace(actionMatch[0], '').trim();
+    try {
+      const json = JSON.parse(actionMatch[1].trim());
+      llmAction = sanitizeAgentAction(json);
+    } catch {
+      // Ignore malformed optional <action> JSON
+    }
+  }
+
   const ruleSignals = extractChatSignals(userMessage, currentChatState);
-  const llmInterests = Array.isArray(parsedSignals.interests)
-    ? parsedSignals.interests.map((x) => String(x).trim()).filter(Boolean)
-    : [];
-  const llmNeeds = Array.isArray(parsedSignals.needs)
-    ? parsedSignals.needs.map((x) => String(x).trim()).filter(Boolean)
-    : [];
-  const llmGaps = Array.isArray(parsedSignals.skillGaps)
-    ? parsedSignals.skillGaps.map((x) => String(x).trim()).filter(Boolean)
-    : [];
+  const toList = (val) =>
+    Array.isArray(val) ? val.map((x) => String(x).trim()).filter(Boolean) : [];
 
   const trackedInterests = Array.from(
-    new Set([...llmInterests, ...ruleSignals.trackedInterests])
+    new Set([...toList(parsedSignals.interests), ...ruleSignals.trackedInterests])
   ).slice(0, 10);
   const currentNeeds = Array.from(
-    new Set([...llmNeeds, ...ruleSignals.currentNeeds])
+    new Set([...toList(parsedSignals.needs), ...ruleSignals.currentNeeds])
   ).slice(0, 8);
   const skillGaps = Array.from(
-    new Set([...llmGaps, ...ruleSignals.skillGaps])
+    new Set([...toList(parsedSignals.skillGaps), ...ruleSignals.skillGaps])
+  ).slice(0, 6);
+  const potentialSignals = Array.from(
+    new Set([...toList(parsedSignals.potential), ...ruleSignals.potentialSignals])
+  ).slice(0, 8);
+  const strengthAreas = Array.from(
+    new Set([...toList(parsedSignals.strengths), ...ruleSignals.strengthAreas])
+  ).slice(0, 8);
+  const targetRoles = Array.from(
+    new Set([...toList(parsedSignals.targetRoles), ...ruleSignals.targetRoles])
   ).slice(0, 6);
 
   const allPool = [
@@ -296,10 +469,7 @@ export function parseAdvisorLlmResponse({
     ...(rankedFeeds.challenges || []),
     ...(rankedFeeds.courses || []),
   ];
-  const requestedIds = Array.isArray(parsedSignals.recommendedIds)
-    ? parsedSignals.recommendedIds.map(String)
-    : [];
-
+  const requestedIds = toList(parsedSignals.recommendedIds);
   const matchedById = requestedIds
     .map((id) => allPool.find((item) => String(item.id) === id))
     .filter(Boolean);
@@ -309,32 +479,31 @@ export function parseAdvisorLlmResponse({
     .filter((item, idx, arr) => arr.findIndex((x) => x.id === item.id) === idx)
     .slice(0, 3);
 
-  const prevInterests = Array.isArray(currentChatState.trackedInterests)
-    ? currentChatState.trackedInterests
-    : [];
-  const prevNeeds = Array.isArray(currentChatState.currentNeeds)
-    ? currentChatState.currentNeeds
-    : [];
-  const prevGaps = Array.isArray(currentChatState.skillGaps)
-    ? currentChatState.skillGaps
-    : [];
-
+  const prevLen = (k) => (Array.isArray(currentChatState[k]) ? currentChatState[k].length : 0);
   const didUpdateSignals =
-    trackedInterests.length > prevInterests.length ||
-    currentNeeds.length > prevNeeds.length ||
-    skillGaps.length > prevGaps.length ||
+    trackedInterests.length > prevLen('trackedInterests') ||
+    currentNeeds.length > prevLen('currentNeeds') ||
+    skillGaps.length > prevLen('skillGaps') ||
+    potentialSignals.length > prevLen('potentialSignals') ||
+    strengthAreas.length > prevLen('strengthAreas') ||
+    targetRoles.length > prevLen('targetRoles') ||
     ruleSignals.preferredKind !== (currentChatState.preferredKind || '') ||
     ruleSignals.urgencyFocus !== Boolean(currentChatState.urgencyFocus);
 
   return {
     replyText: cleanText || 'Updated your feed based on your goals.',
+    action: llmAction || detectAgentActionFromText(userMessage),
     nextChatState: {
       trackedInterests,
       currentNeeds,
       skillGaps,
+      potentialSignals,
+      strengthAreas,
+      targetRoles,
       preferredKind: ruleSignals.preferredKind,
       preferredField: ruleSignals.preferredField,
       urgencyFocus: ruleSignals.urgencyFocus,
+      conversationCount: ruleSignals.conversationCount,
     },
     recommendations: picked.map((item) => ({
       id: item.id,
@@ -411,7 +580,7 @@ export function buildAuditMessages({
     .filter(([, ok]) => !ok)
     .map(([k]) => k);
   return buildAdvisorMessages({
-    userMessage: `Audit my student profile (${profile.degree || ''} ${profile.branch || ''}, CGPA ${profile.cgpa || 'N/A'}, income ${profile.incomeBracket || 'N/A'}), missing docs: ${missingDocs.join(', ') || 'none'}, and suggest my 3 best next actions across scholarships, events, and free courses.`,
+    userMessage: `Audit my student profile (${profile.degreeBranch || profile.degree || ''}, CGPA ${profile.cgpa || 'N/A'}, income ${profile.incomeBracket || 'N/A'}), missing docs: ${missingDocs.join(', ') || 'none'}, and suggest my 3 best next actions across scholarships, events, and free courses.`,
     profile,
     chatState,
     rankedFeeds,

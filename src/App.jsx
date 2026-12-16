@@ -42,10 +42,15 @@ import {
 } from './services/api.js';
 import { restoreActiveSession, signOutSession } from './services/awsAuth.js';
 import {
+  fetchSarvamProxyStatus,
   getActiveProviderSummary,
   loadLlmConfig,
   routeChatCompletion,
+  saveLlmConfig,
+  speakTextWithFallback,
+  stopActiveSpeech,
 } from './services/llmRouter.js';
+import { getAgentActionLabel } from './utils/agentActions.js';
 import {
   buildAdvisorMessages,
   buildAuditMessages,
@@ -93,10 +98,23 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState('');
 
   const [llmConfig, setLlmConfig] = useState(() => loadLlmConfig());
+  const [sarvamEnvStatus, setSarvamEnvStatus] = useState(null);
+  const [speakingMessageId, setSpeakingMessageId] = useState('');
   const [previewStudentMode, setPreviewStudentMode] = useState(false);
   const [companyListings, setCompanyListings] = useState([]);
   const [isGeneratingChat, setIsGeneratingChat] = useState(false);
   const [isAuditing, setIsAuditing] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetchSarvamProxyStatus().then((st) => {
+      if (active) setSarvamEnvStatus(st);
+    });
+    return () => {
+      active = false;
+      stopActiveSpeech();
+    };
+  }, []);
 
   const [scholarships, setScholarships] = useState([]);
   const [challengesFeed, setChallengesFeed] = useState({ lastUpdated: '', categories: [], events: [] });
@@ -642,8 +660,8 @@ export default function App() {
       points: auditPoints,
     };
 
-    const providerSummary = getActiveProviderSummary(llmConfig);
-    if (providerSummary.mode === 'custom') {
+    const providerSummary = getActiveProviderSummary(llmConfig, 'resume-audit', sarvamEnvStatus);
+    if (providerSummary.mode === 'custom' || providerSummary.mode === 'sarvam-proxy') {
       try {
         const messages = buildAuditMessages({
           profile: user.profile,
@@ -653,7 +671,9 @@ export default function App() {
         });
         const routed = await routeChatCompletion({
           messages,
-          maxTokens: 220,
+          category: 'resume-audit',
+          maxTokens: 240,
+          sarvamEnvStatus,
           configOverride: llmConfig,
         });
         if (!routed.usedFallback && routed.text) {
@@ -676,28 +696,184 @@ export default function App() {
     showToast('Next Steps updated');
   }
 
-  async function handleSendChatMessage(messageText) {
+  function updateLlmPreferences(patch) {
+    const nextConfig = saveLlmConfig({ ...loadLlmConfig(), ...patch });
+    setLlmConfig(nextConfig);
+  }
+
+  function handleStopSpeech() {
+    stopActiveSpeech();
+    setSpeakingMessageId('');
+  }
+
+  async function handleSpeakMessage(msg) {
+    if (!msg?.text) return;
+    const cfg = loadLlmConfig();
+    setSpeakingMessageId(msg.id);
+    const res = await speakTextWithFallback({
+      text: msg.text,
+      model: cfg.preferredTtsModel || 'bulbul:v4-flash',
+      speaker: cfg.preferredTtsSpeaker || '',
+      languageCode: cfg.preferredLanguage || 'en-IN',
+      sarvamEnvStatus,
+      configOverride: cfg,
+      onStart: () => setSpeakingMessageId(msg.id),
+      onEnd: () => setSpeakingMessageId((curr) => (curr === msg.id ? '' : curr)),
+    });
+    if (res.engine === 'unavailable') {
+      setSpeakingMessageId('');
+      showToast('Voice playback unavailable in this browser');
+    }
+  }
+
+  function applyAgentActionToUser(draftUser, action, rankedPool) {
+    if (!action) return { nextUser: draftUser, executed: null };
+    const label = getAgentActionLabel(action);
+
+    if (action.type === 'navigate' && action.params?.page) {
+      setActiveNav(action.params.page);
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'toggle_theme') {
+      const target = action.params?.theme;
+      if (target === 'dark' || target === 'light') {
+        setTheme(target);
+      } else {
+        setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+      }
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'search' && action.params?.query) {
+      setSearchQuery(action.params.query);
+      setActiveNav('dashboard');
+      setTimeout(() => {
+        document.getElementById('recommended-feed')?.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }, 120);
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'reset_search') {
+      setSearchQuery('');
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'scroll_feed') {
+      setActiveNav('dashboard');
+      setTimeout(() => {
+        document.getElementById('recommended-feed')?.scrollIntoView({
+          behavior: reduceMotion ? 'auto' : 'smooth',
+          block: 'start',
+        });
+      }, 120);
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'open_readiness') {
+      setReadinessOpen(true);
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'run_audit') {
+      setTimeout(() => handleRunAccountAudit(), 80);
+      return { nextUser: draftUser, executed: { type: action.type, label } };
+    }
+
+    if (action.type === 'add_todo' && action.params?.title) {
+      const newTodo = {
+        id: `todo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        title: action.params.title,
+        dueDate: action.params.dueDate || '',
+        priority: action.params.priority || 'medium',
+        category: action.params.category || 'Application',
+        completed: false,
+        linkedItemId: '',
+        url: '',
+        createdAt: new Date().toISOString(),
+      };
+      return {
+        nextUser: { ...draftUser, todos: [newTodo, ...(draftUser.todos || [])] },
+        executed: { type: action.type, label },
+      };
+    }
+
+    const q = String(action.params?.query || '').toLowerCase();
+    const candidates = [
+      ...(rankedPool?.forYou || []),
+      ...(rankedPool?.scholarships || []),
+      ...(rankedPool?.challenges || []),
+      ...(rankedPool?.courses || []),
+    ];
+    const match = q
+      ? candidates.find((item) => {
+          const hay = `${item.name || ''} ${item.title || ''} ${item.organizer || ''} ${item.platform || ''} ${(item.tags || []).join(' ')}`.toLowerCase();
+          return q.split(/\s+/).every((tok) => hay.includes(tok));
+        }) || candidates[0]
+      : candidates[0];
+
+    if (action.type === 'open_item' && match) {
+      setSelectedItemId(match.id);
+      return {
+        nextUser: draftUser,
+        executed: { type: action.type, label: `Opened ${match.name || match.title}` },
+      };
+    }
+
+    if (action.type === 'bookmark_top' && match) {
+      const prevSaved = draftUser.interaction?.savedIds || [];
+      const nextSaved = prevSaved.includes(match.id) ? prevSaved : [match.id, ...prevSaved];
+      const nextStatuses = { ...(draftUser.interaction?.applicationStatuses || {}) };
+      if (!nextStatuses[match.id]) nextStatuses[match.id] = 'saved';
+      return {
+        nextUser: {
+          ...draftUser,
+          interaction: {
+            ...draftUser.interaction,
+            savedIds: nextSaved,
+            applicationStatuses: nextStatuses,
+          },
+        },
+        executed: { type: action.type, label: `Saved ${match.name || match.title}` },
+      };
+    }
+
+    return { nextUser: draftUser, executed: null };
+  }
+
+  async function handleSendChatMessage(messageText, options = {}) {
     if (!user) return;
+    const fromVoice = Boolean(options?.fromVoice);
 
     const userMsg = {
       id: `u-${Date.now()}`,
       role: 'user',
       text: messageText,
+      fromVoice,
       timestamp: new Date().toISOString(),
     };
 
-    const withUserMessages = [...(user.chatMessages || []), userMsg].slice(-30);
+    const withUserMessages = [...(user.chatMessages || []), userMsg].slice(-40);
     setUser((prev) => ({ ...prev, chatMessages: withUserMessages }));
 
     const currentConfig = loadLlmConfig();
     setLlmConfig(currentConfig);
-    const providerSummary = getActiveProviderSummary(currentConfig);
+    const preferredChatModel = currentConfig.preferredChatModel || '';
+    const providerSummary = getActiveProviderSummary(currentConfig, 'chatbot', sarvamEnvStatus);
 
     let assistantReplyText = '';
     let nextChatSignals = null;
+    let detectedLlmAction = null;
     let engineLabel = 'Fast Local Rule Engine';
 
-    if (providerSummary.mode === 'custom') {
+    const shouldCallExternal =
+      preferredChatModel !== 'local' &&
+      (providerSummary.mode === 'custom' || providerSummary.mode === 'sarvam-proxy');
+
+    if (shouldCallExternal) {
       setIsGeneratingChat(true);
       try {
         const messages = buildAdvisorMessages({
@@ -709,7 +885,13 @@ export default function App() {
         });
         const routed = await routeChatCompletion({
           messages,
-          maxTokens: 260,
+          category: 'chatbot',
+          maxTokens: 380,
+          preferredModel:
+            providerSummary.mode === 'sarvam-proxy' || preferredChatModel.startsWith('sarvam')
+              ? preferredChatModel
+              : '',
+          sarvamEnvStatus,
           configOverride: currentConfig,
         });
 
@@ -722,7 +904,8 @@ export default function App() {
           });
           assistantReplyText = parsed.replyText;
           nextChatSignals = parsed.nextChatState;
-          engineLabel = `${routed.providerName} (${routed.model})`;
+          detectedLlmAction = parsed.action;
+          engineLabel = `${routed.providerName} · ${routed.model}`;
         } else if (routed.errors?.length > 0) {
           engineLabel = 'Local Rule Engine (Fallback)';
         }
@@ -741,6 +924,7 @@ export default function App() {
     });
 
     const finalSignals = nextChatSignals || preliminary.nextChatState;
+    const finalAction = detectedLlmAction || preliminary.detectedAction;
 
     const rerankedAfterChat = rankRecommendations({
       scholarships: mergedScholarships,
@@ -760,6 +944,17 @@ export default function App() {
       profile: user.profile,
     });
 
+    let draftUser = {
+      ...user,
+      chatState: {
+        ...finalized.nextChatState,
+        lastChatUpdatedAt: new Date().toISOString(),
+      },
+    };
+
+    const actionOutcome = applyAgentActionToUser(draftUser, finalAction, rerankedAfterChat);
+    draftUser = actionOutcome.nextUser;
+
     const assistantMsg = {
       id: `a-${Date.now() + 1}`,
       role: 'assistant',
@@ -767,19 +962,24 @@ export default function App() {
       text: assistantReplyText || finalized.replyText,
       timestamp: new Date().toISOString(),
       recommendations: finalized.recommendations,
+      actions: actionOutcome.executed ? [actionOutcome.executed] : [],
     };
 
     const nextUser = {
-      ...user,
-      chatState: {
-        ...finalized.nextChatState,
-        lastChatUpdatedAt: new Date().toISOString(),
-      },
-      chatMessages: [...withUserMessages, assistantMsg].slice(-30),
+      ...draftUser,
+      chatMessages: [...withUserMessages, assistantMsg].slice(-40),
     };
 
     await saveUpdatedUser(nextUser);
-    showToast('Updated from your preferences');
+    showToast(
+      actionOutcome.executed
+        ? actionOutcome.executed.label
+        : 'Feed tuned from your conversation'
+    );
+
+    if (fromVoice || currentConfig.autoSpeakReplies) {
+      handleSpeakMessage(assistantMsg);
+    }
   }
 
   async function handleRemoveChatSignal(fieldKey, value) {
@@ -804,18 +1004,23 @@ export default function App() {
         trackedInterests: [],
         currentNeeds: [],
         skillGaps: [],
+        potentialSignals: [],
+        strengthAreas: [],
+        targetRoles: [],
         preferredKind: '',
         preferredField: '',
         urgencyFocus: false,
+        conversationCount: 0,
         lastChatUpdatedAt: '',
       },
       chatMessages: [
         {
           id: `reset-${Date.now()}`,
           role: 'assistant',
-          text: 'Preferences cleared. Tell me what scholarships, events, jobs, or free courses to prioritize next!',
+          text: 'Fresh chat started! Share what you are building, your strengths, or goals — or ask me to perform a task like *"add a todo to finish AWS lab tomorrow"*.',
           timestamp: new Date().toISOString(),
           recommendations: [],
+          actions: [],
         },
       ],
     });
@@ -859,6 +1064,7 @@ export default function App() {
   }
 
   function handleSignOut() {
+    handleStopSpeech();
     signOutSession();
     setSession(null);
     setUser(null);
@@ -935,7 +1141,7 @@ export default function App() {
     );
   }
 
-  const activeProviderSummary = getActiveProviderSummary(llmConfig);
+  const activeProviderSummary = getActiveProviderSummary(llmConfig, 'chatbot', sarvamEnvStatus);
 
   const pendingTodosCount = (user.todos || []).filter((t) => !t.completed).length;
   const savedTotalCount = new Set([
@@ -1131,6 +1337,23 @@ export default function App() {
                 onToggleFavorite={handleToggleFavorite}
                 onNavigate={setActiveNav}
                 onOpenChat={() => setChatOpen(true)}
+                chatProviderLabel={activeProviderSummary.label}
+                sarvamEnvStatus={sarvamEnvStatus}
+                llmConfig={llmConfig}
+                isGeneratingChat={isGeneratingChat}
+                speakingMessageId={speakingMessageId}
+                autoSpeak={Boolean(llmConfig.autoSpeakReplies)}
+                onToggleAutoSpeak={() =>
+                  updateLlmPreferences({ autoSpeakReplies: !llmConfig.autoSpeakReplies })
+                }
+                onSpeakMessage={handleSpeakMessage}
+                onStopSpeech={handleStopSpeech}
+                onSendMessage={handleSendChatMessage}
+                onResetChat={handleResetChatMemory}
+                onRemoveChatSignal={handleRemoveChatSignal}
+                onSelectChatModel={(model) => updateLlmPreferences({ preferredChatModel: model })}
+                onSelectTtsModel={(ttsModel) => updateLlmPreferences({ preferredTtsModel: ttsModel })}
+                onSelectLanguage={(lang) => updateLlmPreferences({ preferredLanguage: lang })}
               />
             )}
 
@@ -1253,7 +1476,12 @@ export default function App() {
             chatState={user.chatState}
             messages={user.chatMessages || []}
             activeProviderLabel={activeProviderSummary.label}
+            sarvamEnvStatus={sarvamEnvStatus}
+            llmConfig={llmConfig}
             isGenerating={isGeneratingChat}
+            speakingMessageId={speakingMessageId}
+            onSpeakMessage={handleSpeakMessage}
+            onStopSpeech={handleStopSpeech}
             onSendMessage={handleSendChatMessage}
             onRemoveInterest={handleRemoveChatSignal}
             onOpenRecommendation={(id) => setSelectedItemId(id)}

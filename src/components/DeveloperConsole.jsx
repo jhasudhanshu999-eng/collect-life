@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AI_SERVICE_CATEGORIES,
   PROVIDER_CATALOG,
   detectProviderFromKey,
+  fetchSarvamProxyStatus,
   getProvidersForCategory,
   loadLlmConfig,
   resolveProviderConfig,
@@ -35,6 +36,17 @@ export default function DeveloperConsole({
   const [testResults, setTestResults] = useState({});
   const [testingId, setTestingId] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [sarvamEnvStatus, setSarvamEnvStatus] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    fetchSarvamProxyStatus().then((st) => {
+      if (active) setSarvamEnvStatus(st);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const currentCatMeta = useMemo(
     () => AI_SERVICE_CATEGORIES.find((c) => c.id === activeCategory) || AI_SERVICE_CATEGORIES[0],
@@ -188,9 +200,16 @@ export default function DeveloperConsole({
             <span className="small muted">Active Keys Across App</span>
             <strong>
               {totalEnabledKeys > 0
-                ? `${totalEnabledKeys} Active Key(s) · Local Safety Fallbacks On`
-                : '0 Keys · 100% Free Local Engines Active'}
+                ? `${totalEnabledKeys} Browser Key(s)`
+                : sarvamEnvStatus?.envKeysCount > 0
+                  ? `Sarvam .env Proxy (${sarvamEnvStatus.envKeysCount} key)`
+                  : '0 Keys · 100% Free Local Engines Active'}
             </strong>
+            {sarvamEnvStatus?.proxyAvailable && sarvamEnvStatus?.envKeysCount > 0 && (
+              <span className="small muted" style={{ display: 'block', marginTop: 4 }}>
+                Sarvam V2 Chat, Bulbul v4/v3 TTS &amp; Saaras v4 STT proxy ready locally.
+              </span>
+            )}
           </div>
         </section>
 

@@ -12,11 +12,17 @@ import {
 } from '../src/utils/recommender.js';
 import {
   buildAdvisorMessages,
+  computeStudentPotentialSnapshot,
   extractChatSignals,
   parseAdvisorLlmResponse,
   runChatAdvisor,
   runInstantAccountAudit,
 } from '../src/utils/chatTracker.js';
+import {
+  detectAgentActionFromText,
+  getAgentActionLabel,
+  sanitizeAgentAction,
+} from '../src/utils/agentActions.js';
 import {
   computeReadinessMetrics,
   formatExplicitDeadlineDate,
@@ -39,6 +45,8 @@ import {
 import { pickShuffledInspiration } from '../src/data/inspirationItems.js';
 import {
   AI_SERVICE_CATEGORIES,
+  SARVAM_MODEL_OPTIONS,
+  cleanTextForSpeech,
   detectProviderFromKey,
   getActiveProviderSummary,
   getProvidersForCategory,
@@ -573,4 +581,85 @@ test('llmRouter auto-detects providers from API key prefix, resolves endpoints i
   });
   assert.equal(chatRes.usedFallback, true);
   assert.equal(chatRes.providerName, 'Local Rule Engine');
+});
+
+test('Sarvam AI model suite, key shape detection, potential tracking, and web-app agent actions work end-to-end', () => {
+  // Expanded Sarvam model options
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'sarvam-105b'));
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'sarvam-105b-conversations'));
+  assert.ok(SARVAM_MODEL_OPTIONS.chat.some((m) => m.id === 'glm5.3-flash'));
+  assert.ok(SARVAM_MODEL_OPTIONS.tts.some((m) => m.id === 'bulbul:v4-flash'));
+  assert.ok(SARVAM_MODEL_OPTIONS.tts.some((m) => m.id === 'bulbul:v3'));
+  assert.ok(SARVAM_MODEL_OPTIONS.stt.some((m) => m.id === 'saaras:v4'));
+
+  // Sarvam shape (`sk_<id>_<secret>`) vs ElevenLabs (`sk_<hex>`)
+  assert.equal(detectProviderFromKey('sk_test1234_FAKEKEYabcdefghij1234', 'chatbot'), 'sarvam');
+  assert.equal(detectProviderFromKey('sk_test1234_FAKEKEYabcdefghij1234', 'voice'), 'sarvam-voice');
+  assert.equal(detectProviderFromKey('sk_dummyvoicekey123', 'voice'), 'elevenlabs');
+
+  // Potential, strength & target role tracking + feed re-ranking
+  const signals = extractChatSignals(
+    'I have built React and AWS serverless apps, am strong in Python, love leading hackathon teams, and target Cloud Engineer roles.',
+    {}
+  );
+  assert.ok(signals.potentialSignals.includes('Systems Builder'));
+  assert.ok(signals.potentialSignals.includes('Leadership & Initiative'));
+  assert.ok(signals.strengthAreas.some((s) => s.toLowerCase().includes('python')));
+  assert.ok(signals.targetRoles.includes('Cloud / DevOps Engineer'));
+
+  const snap = computeStudentPotentialSnapshot(sampleUserContext.profile, signals);
+  assert.ok(snap.tuningScore >= 60);
+  assert.ok(snap.signalCount >= 4);
+
+  const cloudIntern = challenges.find((c) => c.id === 'coding-vacancy-sde-intern-2027');
+  const drawingContest = challenges.find((c) => c.id === 'art-drawing-national-open-2026');
+  const cloudWithPotential = scoreChallengeOrVacancy(
+    cloudIntern,
+    { profile: {}, interaction: {}, chatState: signals },
+    new Date('2026-11-29T12:00:00Z')
+  );
+  const artWithoutPotential = scoreChallengeOrVacancy(
+    drawingContest,
+    { profile: {}, interaction: {}, chatState: signals },
+    new Date('2026-11-29T12:00:00Z')
+  );
+  assert.ok(cloudWithPotential.matchScore > artWithoutPotential.matchScore);
+
+  // Safe deterministic agent action parsing
+  const todoAction = detectAgentActionFromText('Add a todo to polish my SIH pitch deck tomorrow');
+  assert.equal(todoAction?.type, 'add_todo');
+  assert.match(todoAction?.params?.title || '', /polish my sih pitch deck/i);
+  assert.match(todoAction?.params?.dueDate || '', /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(getAgentActionLabel(todoAction).includes('Added To-Do:'));
+
+  assert.deepEqual(detectAgentActionFromText('Switch to dark mode'), {
+    type: 'toggle_theme',
+    params: { theme: 'dark' },
+  });
+  assert.deepEqual(detectAgentActionFromText('Open scholarships'), {
+    type: 'navigate',
+    params: { page: 'scholarships' },
+  });
+  assert.equal(sanitizeAgentAction({ type: 'eval_script', params: { code: 'alert(1)' } }), null);
+  assert.equal(sanitizeAgentAction({ type: 'navigate', params: { page: 'admin-root' } }), null);
+
+  // Parses both <signals> and <action> tags cleanly and strips tags from TTS text
+  const ranked = rankRecommendations({
+    scholarships,
+    challenges,
+    courses,
+    userContext: sampleUserContext,
+    referenceDate: new Date('2026-11-29T12:00:00Z'),
+  });
+  const parsedLlm = parseAdvisorLlmResponse({
+    rawText:
+      'Done! I switched you to **Dark Mode**.\n<signals>{"potential":["Systems Builder"],"interests":["Cloud & AWS"]}</signals>\n<action>{"type":"toggle_theme","params":{"theme":"dark"}}</action>',
+    userMessage: 'Switch to dark mode',
+    currentChatState: {},
+    rankedFeeds: ranked,
+  });
+  assert.equal(parsedLlm.action?.type, 'toggle_theme');
+  assert.equal(parsedLlm.action?.params?.theme, 'dark');
+  assert.ok(parsedLlm.nextChatState.potentialSignals.includes('Systems Builder'));
+  assert.equal(cleanTextForSpeech('Done! **Dark Mode** <action>{"type":"x"}</action>'), 'Done! Dark Mode');
 });

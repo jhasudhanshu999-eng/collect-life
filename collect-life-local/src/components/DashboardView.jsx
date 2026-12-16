@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { computeReadinessMetrics, formatExplicitDeadlineDate } from '../logic/challengesFilter.js';
-import InspirationStrip from './InspirationStrip.jsx';
+import DashboardAiStudio from './DashboardAiStudio.jsx';
 import KineticGallery from './KineticGallery.jsx';
 import {
   IconBell,
@@ -52,6 +52,21 @@ export default function DashboardView({
   onToggleFavorite,
   onNavigate,
   onOpenChat,
+  chatProviderLabel = 'Fast Local Rule Engine',
+  sarvamEnvStatus = null,
+  llmConfig = {},
+  isGeneratingChat = false,
+  speakingMessageId = '',
+  autoSpeak = false,
+  onToggleAutoSpeak,
+  onSpeakMessage,
+  onStopSpeech,
+  onSendMessage,
+  onResetChat,
+  onRemoveChatSignal,
+  onSelectChatModel,
+  onSelectTtsModel,
+  onSelectLanguage,
 }) {
   const [streamTab, setStreamTab] = useState('all');
 
@@ -123,8 +138,16 @@ export default function DashboardView({
   const trackedInterests = user?.chatState?.trackedInterests || [];
   const currentNeeds = user?.chatState?.currentNeeds || [];
   const skillGaps = user?.chatState?.skillGaps || [];
+  const potentialSignals = user?.chatState?.potentialSignals || [];
+  const strengthAreas = user?.chatState?.strengthAreas || [];
+  const targetRoles = user?.chatState?.targetRoles || [];
   const hasChatSignals =
-    trackedInterests.length > 0 || currentNeeds.length > 0 || skillGaps.length > 0;
+    trackedInterests.length > 0 ||
+    currentNeeds.length > 0 ||
+    skillGaps.length > 0 ||
+    potentialSignals.length > 0 ||
+    strengthAreas.length > 0 ||
+    targetRoles.length > 0;
 
   function scrollToFeed() {
     const target = document.getElementById('recommended-feed');
@@ -409,9 +432,36 @@ export default function DashboardView({
       </section>
 
       {/* =========================================================
-          VISUAL INSPIRATION STRIP (Randomized Moodboard Cards)
+          CHATGPT / GEMINI-STYLE AI COMPANION & VOICE AGENT STUDIO
          ========================================================= */}
-      <InspirationStrip />
+      <DashboardAiStudio
+        user={user}
+        chatMessages={user?.chatMessages || []}
+        chatState={user?.chatState || {}}
+        activeProviderLabel={chatProviderLabel}
+        sarvamEnvStatus={sarvamEnvStatus}
+        llmConfig={llmConfig}
+        isGenerating={isGeneratingChat}
+        speakingMessageId={speakingMessageId}
+        autoSpeak={autoSpeak}
+        onToggleAutoSpeak={onToggleAutoSpeak}
+        onSpeakMessage={onSpeakMessage}
+        onStopSpeech={onStopSpeech}
+        onSendMessage={onSendMessage}
+        onResetChat={onResetChat}
+        onRemoveSignal={onRemoveChatSignal}
+        onOpenRecommendation={(id) => {
+          const hit =
+            ranked.scholarships?.find((s) => s.id === id) ||
+            ranked.challenges?.find((c) => c.id === id) ||
+            ranked.courses?.find((c) => c.id === id);
+          if (hit) onOpenDetails?.(hit);
+        }}
+        onSelectChatModel={onSelectChatModel}
+        onSelectTtsModel={onSelectTtsModel}
+        onSelectLanguage={onSelectLanguage}
+        onOpenSidePanel={onOpenChat}
+      />
 
       {/* =========================================================
           BELOW THE FOLD: Unified Recommended For You Masonry Feed
@@ -514,11 +564,14 @@ export default function DashboardView({
               <IconSparkles size={13} /> Active AI Guide Signals:
             </span>
             {[
+              ...potentialSignals.map((s) => ({ key: `pot-${s}`, label: `Potential: ${s}` })),
+              ...targetRoles.map((s) => ({ key: `role-${s}`, label: `Target: ${s}` })),
               ...trackedInterests.map((s) => ({ key: `int-${s}`, label: s })),
+              ...strengthAreas.map((s) => ({ key: `str-${s}`, label: `Strength: ${s}` })),
               ...skillGaps.map((s) => ({ key: `gap-${s}`, label: `Learn: ${s}` })),
               ...currentNeeds.map((s) => ({ key: `need-${s}`, label: s })),
             ]
-              .slice(0, 7)
+              .slice(0, 9)
               .map((sig) => (
                 <span key={sig.key} className="mini-signal-pill">
                   {sig.label}

@@ -150,9 +150,12 @@ export function scoreChallengeOrVacancy(item, userContext = {}, referenceDate = 
     score += 5;
   }
 
-  // Chat-Tracked Signals
+  // Chat-Tracked Signals: interests, potential traits, strengths, target roles & active needs
   const chatInterests = normalizeTokens(chatState.trackedInterests);
   const chatNeeds = normalizeTokens(chatState.currentNeeds);
+  const chatPotential = normalizeTokens(chatState.potentialSignals);
+  const chatStrengths = normalizeTokens(chatState.strengthAreas);
+  const chatRoles = normalizeTokens(chatState.targetRoles);
   const matchedInterests = chatInterests.filter((interest) => searchable.includes(interest));
 
   if (matchedInterests.length > 0) {
@@ -161,6 +164,38 @@ export function scoreChallengeOrVacancy(item, userContext = {}, referenceDate = 
     reasonCandidates.unshift({
       weight: chatBoost + 10,
       text: `Boosted from your chat interest in ${capitalizePhrase(matchedInterests[0])}`,
+    });
+  }
+
+  const matchedStrength = chatStrengths.find((st) => searchable.includes(st));
+  if (matchedStrength) {
+    score += 10;
+    reasonCandidates.push({
+      weight: 18,
+      text: `Plays to your strength in ${capitalizePhrase(matchedStrength)}`,
+    });
+  }
+
+  const matchedRole = chatRoles.find((role) =>
+    role
+      .split(/[^a-z0-9]+/)
+      .filter((tok) => tok.length >= 3)
+      .some((tok) => searchable.includes(tok))
+  );
+  if (matchedRole) {
+    score += 11;
+    reasonCandidates.push({
+      weight: 19,
+      text: `Tuned for your ${capitalizePhrase(matchedRole)} goal`,
+    });
+  }
+
+  const potentialHit = findPotentialAlignment(chatPotential, item, searchable);
+  if (potentialHit) {
+    score += 9;
+    reasonCandidates.push({
+      weight: 16,
+      text: `Matches your ${potentialHit} potential`,
     });
   }
 
@@ -400,9 +435,11 @@ export function scoreCourse(course, userContext = {}) {
     score += 6;
   }
 
-  // Chat-tracked skill gaps & course intent
+  // Chat-tracked skill gaps, potential traits, strengths & course intent
   const chatInterests = normalizeTokens(chatState.trackedInterests);
   const chatSkillGaps = normalizeTokens(chatState.skillGaps);
+  const chatPotential = normalizeTokens(chatState.potentialSignals);
+  const chatStrengths = normalizeTokens(chatState.strengthAreas);
   const chatMatches = [...chatInterests, ...chatSkillGaps].filter((kw) => searchable.includes(kw));
 
   if (chatMatches.length > 0) {
@@ -411,6 +448,24 @@ export function scoreCourse(course, userContext = {}) {
     reasons.unshift({
       weight: boost + 12,
       text: `Recommended from your chat goal: ${capitalizePhrase(chatMatches[0])}`,
+    });
+  }
+
+  const strengthHit = chatStrengths.find((st) => searchable.includes(st));
+  if (strengthHit) {
+    score += 7;
+    reasons.push({
+      weight: 13,
+      text: `Extends your strength in ${capitalizePhrase(strengthHit)}`,
+    });
+  }
+
+  const coursePotentialHit = findPotentialAlignment(chatPotential, course, searchable);
+  if (coursePotentialHit) {
+    score += 8;
+    reasons.push({
+      weight: 15,
+      text: `Matches your ${coursePotentialHit} potential`,
     });
   }
 
@@ -481,6 +536,28 @@ export function rankRecommendations({
     courses: scoredCourses,
     forYou: combinedForYou,
   };
+}
+
+function findPotentialAlignment(potentialTokens, item, searchable) {
+  if (!Array.isArray(potentialTokens) || potentialTokens.length === 0) return '';
+  const mapping = [
+    { match: 'systems builder', kw: /cloud|aws|react|full[- ]?stack|software|backend|hackathon|api|build|sde|devops/i },
+    { match: 'research aptitude', kw: /research|ml|ai|data|science|fellowship|analytics|paper|model|mit/i },
+    { match: 'leadership & initiative', kw: /pitch|startup|founder|lead|hackathon|case study|fellowship|team/i },
+    { match: 'product & design thinking', kw: /ui|ux|design|figma|drawing|illustration|creative|product|brand/i },
+    { match: 'analytical problem solver', kw: /dsa|algorithm|competitive|coding|icpc|python|analytics|sql/i },
+    { match: 'hardware & deep-tech', kw: /robot|iot|embedded|vlsi|hardware|electrical|mechanical|core|drone|ev/i },
+    { match: 'business & strategy acumen', kw: /case study|business|strategy|finance|analyst|pitch|consulting|management/i },
+  ];
+  for (const entry of mapping) {
+    if (
+      potentialTokens.some((t) => t.includes(entry.match.split(' ')[0])) &&
+      (entry.kw.test(searchable) || (entry.match === 'leadership & initiative' && item?.kind === 'competition'))
+    ) {
+      return capitalizePhrase(entry.match);
+    }
+  }
+  return '';
 }
 
 function formatFieldName(id) {

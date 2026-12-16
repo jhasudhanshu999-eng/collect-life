@@ -196,3 +196,7 @@ export async function deleteCompanyListing(id) {
   const updatedLocal = deleteLocalCompanyListing(id);
   return { allListings: updatedLocal, syncedToCloud: false };
 }
+
+export async function syncDeveloperConfig() {
+  return { syncedToCloud: false };
+}
