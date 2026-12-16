@@ -38,7 +38,11 @@ import {
 } from '../src/utils/indiaGeo.js';
 import { pickShuffledInspiration } from '../src/data/inspirationItems.js';
 import {
+  AI_SERVICE_CATEGORIES,
+  detectProviderFromKey,
   getActiveProviderSummary,
+  getProvidersForCategory,
+  resolveProviderConfig,
   routeChatCompletion,
 } from '../src/services/llmRouter.js';
 import { normalizeCompanyListing } from '../src/services/api.js';
@@ -529,4 +533,44 @@ test('collegesService performs state-sharded Map caching, acronym search (HIT), 
     globalThis.fetch = prevFetch;
     clearCollegesCacheForTests();
   }
+});
+
+test('llmRouter auto-detects providers from API key prefix, resolves endpoints internally, and isolates categories', async () => {
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'chatbot'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'voice'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'resume-audit'));
+  assert.ok(AI_SERVICE_CATEGORIES.some((c) => c.id === 'embeddings-search'));
+
+  assert.equal(detectProviderFromKey('AIzaDUMMYKEY123456'), 'gemini');
+  assert.equal(detectProviderFromKey('gsk_dummykey123456'), 'groq');
+  assert.equal(detectProviderFromKey('sk-or-v1-dummykey123'), 'openrouter');
+  assert.equal(detectProviderFromKey('sk_dummyvoicekey123', 'voice'), 'elevenlabs');
+  assert.equal(detectProviderFromKey('sk-proj-dummykey123'), 'openai');
+
+  const geminiMeta = resolveProviderConfig('gemini', 'chatbot');
+  assert.ok(geminiMeta.endpoint.includes('generativelanguage.googleapis.com'));
+  assert.ok(geminiMeta.model.includes('gemini'));
+
+  const elevenMeta = resolveProviderConfig('elevenlabs', 'voice');
+  assert.ok(elevenMeta.endpoint.includes('api.elevenlabs.io'));
+  assert.equal(elevenMeta.category, 'voice');
+
+  const mixedConfig = {
+    providers: [
+      { id: 'v1', category: 'voice', preset: 'elevenlabs', name: 'ElevenLabs Voice', apiKey: 'sk_dummyvoice', enabled: true },
+    ],
+  };
+  assert.equal(getProvidersForCategory(mixedConfig, 'voice').length, 1);
+  assert.equal(getProvidersForCategory(mixedConfig, 'chatbot').length, 0);
+  assert.equal(getActiveProviderSummary(mixedConfig, 'chatbot').mode, 'local');
+  assert.equal(getActiveProviderSummary(mixedConfig, 'voice').mode, 'custom');
+
+  // Voice-only key does not intercept chatbot completions
+  const chatRes = await routeChatCompletion({
+    messages: [{ role: 'user', content: 'Hi' }],
+    category: 'chatbot',
+    configOverride: mixedConfig,
+  });
+  assert.equal(chatRes.usedFallback, true);
+  assert.equal(chatRes.providerName, 'Local Rule Engine');
 });
