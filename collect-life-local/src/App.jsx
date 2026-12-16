@@ -21,6 +21,7 @@ import {
   IconSun,
 } from './components/Icons.jsx';
 import OnboardingWindow from './components/OnboardingWindow.jsx';
+import MyGalleryView from './components/MyGalleryView.jsx';
 import ProfileView from './components/ProfileView.jsx';
 import ReadinessDrawer from './components/ReadinessDrawer.jsx';
 import SavesView from './components/SavesView.jsx';
@@ -40,6 +41,7 @@ import {
   persistUserRecord,
   publishCompanyListing,
 } from './services/api.js';
+import { clearGallerySession, ensureGallerySession } from './services/galleryApi.js';
 import { restoreActiveSession, signOutSession } from './services/localAuth.js';
 import {
   fetchSarvamEnvStatus,
@@ -64,6 +66,7 @@ const TOP_NAV_LINKS = [
   { id: 'challenges', label: 'Challenges' },
   { id: 'vacancies', label: 'Vacancies' },
   { id: 'courses', label: 'Free Courses' },
+  { id: 'gallery', label: 'My Gallery' },
 ];
 
 const PAGE_TITLES = {
@@ -72,6 +75,7 @@ const PAGE_TITLES = {
   vacancies: 'Job Vacancies & Internships',
   challenges: 'Challenges & Competitions',
   courses: 'Free Skill Courses',
+  gallery: 'My Gallery',
   saves: 'My Saves & Application Pipeline',
   todos: 'To-Do List & Reminders',
   profile: 'Account & Profile',
@@ -200,6 +204,12 @@ export default function App() {
     };
   }, [session]);
 
+  useEffect(() => {
+    if (!session?.userId) return undefined;
+    ensureGallerySession(session, user).catch(() => {});
+    return undefined;
+  }, [session?.userId, user?.role, user?.email]);
+
   const mergedScholarships = useMemo(() => {
     const companySchols = companyListings.filter((item) => item.kind === 'scholarship');
     return [...companySchols, ...scholarships];
@@ -305,6 +315,7 @@ export default function App() {
     setSession(nextSession);
     setUser(nextUser);
     setActiveNav('dashboard');
+    ensureGallerySession(nextSession, nextUser).catch(() => {});
   }
 
   async function handlePublishCompanyListing(rawListing) {
@@ -886,6 +897,7 @@ export default function App() {
   }
 
   function handleSignOut() {
+    clearGallerySession().catch(() => {});
     signOutSession();
     setSession(null);
     setUser(null);
@@ -1221,6 +1233,10 @@ export default function App() {
                 onToggleSave={handleToggleSave}
                 onToggleFavorite={handleToggleFavorite}
               />
+            )}
+
+            {activeNav === 'gallery' && (
+              <MyGalleryView user={user} session={session} onToast={showToast} />
             )}
 
             {activeNav === 'saves' && (

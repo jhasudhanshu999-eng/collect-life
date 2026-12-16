@@ -2,6 +2,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
+import { createGalleryDb } from './server/galleryDb.js';
+import { createGalleryHttpHandler } from './server/galleryHttp.js';
+import { createLocalGalleryStorage } from './server/galleryStorage.js';
 
 const CONFIG_DIR = path.dirname(fileURLToPath(import.meta.url));
 const SARVAM_DEFAULT_ENDPOINT = 'https://api.sarvam.ai/v2/chat/completions';
@@ -167,9 +170,38 @@ function sarvamLocalProxyPlugin() {
   };
 }
 
-// Local-only Vite config with built-in Sarvam AI CORS-free proxy
+function galleryLocalServerPlugin() {
+  let middleware = null;
+
+  function ensureMiddleware() {
+    if (middleware) return middleware;
+    const serverDataDir = path.join(CONFIG_DIR, 'server-data');
+    const db = createGalleryDb({ dbPath: path.join(serverDataDir, 'collect_life.db') });
+    const storage = createLocalGalleryStorage({
+      uploadsDir: path.join(serverDataDir, 'uploads'),
+    });
+    middleware = createGalleryHttpHandler({
+      db,
+      storage,
+      secretPath: path.join(serverDataDir, '.session-secret'),
+    });
+    return middleware;
+  }
+
+  return {
+    name: 'collect-life-gallery-server',
+    configureServer(server) {
+      server.middlewares.use(ensureMiddleware());
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(ensureMiddleware());
+    },
+  };
+}
+
+// Local-only Vite config with Sarvam AI proxy and persistent My Gallery server
 export default defineConfig({
-  plugins: [react(), sarvamLocalProxyPlugin()],
+  plugins: [react(), sarvamLocalProxyPlugin(), galleryLocalServerPlugin()],
   build: {
     target: 'esnext',
   },

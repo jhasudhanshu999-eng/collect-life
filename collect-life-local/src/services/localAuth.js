@@ -269,6 +269,7 @@ export function signInAsDemoStudent() {
   const session = {
     userId: user.userId,
     email: user.email,
+    role: user.role || 'student',
     mode: 'local-demo',
     accessToken: `local-token-${user.userId}`,
     signedInAt: new Date().toISOString(),

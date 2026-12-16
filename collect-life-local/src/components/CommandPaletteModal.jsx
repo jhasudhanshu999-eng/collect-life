@@ -7,6 +7,7 @@ const QUICK_ROUTES = [
   { id: 'vacancies', label: 'Job Vacancies & Internships', hint: 'Student & fresher openings' },
   { id: 'challenges', label: 'Events & Competitions', hint: 'Hackathons, Art, Robotics, Case' },
   { id: 'courses', label: 'Free Skill Courses', hint: 'NPTEL, Coursera, CS50, freeCodeCamp' },
+  { id: 'gallery', label: 'My Gallery', hint: 'Upload & manage your saved photos' },
   { id: 'saves', label: 'My Saves & Pipeline', hint: 'Favorites, Bookmarks & Stages' },
   { id: 'todos', label: 'To-Do List & .ics Reminders', hint: 'Tasks & calendar export' },
   { id: 'profile', label: 'Account & Profile', hint: 'Resume PDF & Credentials' },

@@ -46,8 +46,8 @@ function getEyebrowText(item) {
 }
 
 /**
- * Pinterest-Style Opportunity Pin Card with tactile 3D hover tilt,
- * variable-height summary & tags, explicit IST deadline context,
+ * Opportunity Card with tactile 3D hover tilt,
+ * summary & tags, explicit IST deadline context,
  * Save/Favorite controls, and View Details trigger.
  */
 export default function OpportunityCard({
@@ -117,7 +117,7 @@ export default function OpportunityCard({
   return (
     <article
       ref={cardRef}
-      className={`opp-card kinetic-opp-card pin-card ${accentClass}`}
+      className={`opp-card kinetic-opp-card ${accentClass}`}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
     >
@@ -146,7 +146,7 @@ export default function OpportunityCard({
       <h3 className="opp-title">{title}</h3>
       <p className="opp-org">{org}</p>
 
-      {snippet && <p className="pin-card-summary">{snippet}</p>}
+      {snippet && <p className="opp-card-summary">{snippet}</p>}
 
       <p className="opp-reason" title={item.matchReason}>
         {item.matchReason}

@@ -10,3 +10,4 @@ Thumbs.db
 !.env.example
 __pycache__/
 *.pyc
+server-data/

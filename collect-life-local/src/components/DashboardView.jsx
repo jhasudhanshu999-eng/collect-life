@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { computeReadinessMetrics, formatExplicitDeadlineDate } from '../logic/challengesFilter.js';
-import InspirationStrip from './InspirationStrip.jsx';
 import KineticGallery from './KineticGallery.jsx';
 import {
   IconBell,
@@ -29,7 +28,7 @@ const UNIFIED_TABS = [
  * - Interactive orbiting frosted-glass cards (Scholarships, Challenges, Vacancies, Free Courses, To-Do)
  * - Tilted left ("Readiness & Docs") & right ("Saved & To-Do") cards with curved SVG connectors
  * - Interactive corner elements (Rotating theme toggle stamp, bottom-left counter, bottom-right AI trigger)
- * - Unified Pinterest-style masonry feed directly below the fold
+ * - Unified opportunity feed directly below the fold
  */
 export default function DashboardView({
   user,
@@ -409,12 +408,7 @@ export default function DashboardView({
       </section>
 
       {/* =========================================================
-          VISUAL INSPIRATION STRIP (Randomized Moodboard Cards)
-         ========================================================= */}
-      <InspirationStrip />
-
-      {/* =========================================================
-          BELOW THE FOLD: Unified Recommended For You Masonry Feed
+          BELOW THE FOLD: Unified Recommended For You Feed
          ========================================================= */}
       <section id="recommended-feed" className="below-fold-feed" aria-label="Recommended for You">
         {/* Urgent Deadlines & Profile Nudge sit cleanly below the hero fold */}

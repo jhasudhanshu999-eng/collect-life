@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import OpportunityCard from './OpportunityCard.jsx';
 
 /**
- * Pinterest-Style Masonry Gallery with Reliable Infinite Scroll & Explicit Controls:
- * - Multi-column Pinterest masonry layout (1 col -> 2 cols -> 3 cols)
+ * Responsive Opportunity Card Grid with Reliable Infinite Scroll & Explicit Controls:
+ * - Responsive CSS Grid layout (1 col -> 2 cols -> 3 cols)
  * - Reliable scroll + IntersectionObserver batching (never stalls at 6 / 23)
  * - Explicit "Load More (6 / 23)" and "Show All" buttons + inline retry fallback
  * - Locked 60 FPS scroll-velocity skew via rAF custom CSS properties
@@ -133,9 +133,9 @@ export default function KineticGallery({
 
   return (
     <div className="kinetic-gallery-wrap">
-      <div ref={gridRef} className="masonry-gallery kinetic-cards-grid">
+      <div ref={gridRef} className="cards-grid kinetic-cards-grid">
         {visibleItems.map((item) => (
-          <div key={item.id} className="masonry-pin-item">
+          <div key={item.id} className="kinetic-grid-item">
             <OpportunityCard
               item={item}
               reduceMotion={reduceMotion}

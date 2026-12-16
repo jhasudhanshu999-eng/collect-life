@@ -8,6 +8,7 @@ import {
   getLocalUserRecord,
   saveLocalUserRecord,
 } from '../utils/storage.js';
+import { syncProfileToServer } from './galleryApi.js';
 
 /**
  * Local-only data service (zero AWS dependencies).
@@ -123,8 +124,11 @@ export async function fetchUserProfile(session) {
   return { user: cached, source: 'local' };
 }
 
-export async function persistUserRecord(record) {
+export async function persistUserRecord(record, session = null) {
   const savedLocal = saveLocalUserRecord(record);
+  if (session?.userId) {
+    syncProfileToServer(savedLocal, session);
+  }
   return { user: savedLocal, syncedToCloud: false };
 }
 

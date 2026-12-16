@@ -36,7 +36,6 @@ import {
   getCitiesForState,
   searchIndianColleges,
 } from '../src/utils/indiaGeo.js';
-import { pickShuffledInspiration } from '../src/data/inspirationItems.js';
 import {
   PROVIDER_PRESETS,
   getActiveProviderSummary,
@@ -218,7 +217,7 @@ test('getDocumentReadinessSummary and buildIcsContent compute exact readiness & 
   assert.ok(ics.includes('END:VCALENDAR'));
 });
 
-test('All-India geo directory, inspiration gallery, custom LLM router fallback, and advisor helpers work cleanly', async () => {
+test('All-India geo directory, custom LLM router fallback, and advisor helpers work cleanly', async () => {
   assert.equal(ALL_STATES_LIST.length, 28);
   assert.equal(ALL_UTS_LIST.length, 8);
   const wbCities = getCitiesForState('West Bengal');
@@ -230,10 +229,6 @@ test('All-India geo directory, inspiration gallery, custom LLM router fallback, 
     query: 'Haldia Institute',
   });
   assert.ok(haldiaMatches.some((c) => c.name.includes('Haldia Institute of Technology')));
-
-  const inspSet = pickShuffledInspiration(4);
-  assert.equal(inspSet.length, 4);
-  assert.ok(inspSet.filter((i) => i.type === 'image').length >= 2);
 
   const summary = getActiveProviderSummary({ providers: [] });
   assert.equal(summary.mode, 'local');
